@@ -5,8 +5,8 @@ Each person sees only what they need. In Finnish and English, with PostgreSQL. N
 
 By JSP-IT Solutions.
 
-> **Status:** under development, and not released yet. Leave balances, export and retention, single sign-on and JSP-IT
-> Business Suite come next.
+> **Status:** under development, and not released yet. Export and retention, single sign-on and JSP-IT Business Suite
+> come next.
 
 ![The people of a fictitious company with their teams and supervisors](docs/screenshots/people.png)
 
@@ -18,6 +18,7 @@ By JSP-IT Solutions.
 - **Teams and supervisors.** Nobody can end up above their own supervisor.
 - **Absences:** people ask, and their supervisor or an administrator approves or refuses with a reason. The request shows
   who else of the team is away. The database refuses two absences on the same days.
+- **Leave balances** for the types of absence you choose. An approved absence uses the days, and cancelling gives them back.
 - **Calendar** of a month: who of the team is away, without telling why.
 - **Self-service:** people see everything stored about their own employment, and update their own work phone.
 - **Leaving:** archiving hides a person and closes their account at once. An archived person can be deleted for good.
@@ -84,6 +85,7 @@ To try the application with an invented company, set `SAMPLE_DATA=en` (or `fi` f
 | Employee number | – | sees | sees | changes |
 | Employments | – | all of them | the one in force, or the next | changes |
 | Absences: type, days, note and decision | – | sees, asks, cancels | this and last year, decides | sees, decides |
+| Leave balances | – | sees | sees, with the entries of this and last year | changes, but not their own |
 | Approved days away, without the type | own team | sees | sees | sees |
 | Account and role | – | own role | – | changes |
 | Archived people | – | – | – | restores and deletes |
@@ -108,7 +110,21 @@ that someone may not see looks the same as one that does not exist.
 - An absence is in whole days. Administrators choose the types in the settings.
 - **There is no type for illness, and the application is not meant for health information.** Do not add one, and do not
   write about health in the notes.
-- The application does not calculate how much leave someone has earned by law.
+
+## Leave balances
+
+A type of absence has a balance when an administrator chooses in the settings which days of the week use it, for example
+Monday to Friday or Monday to Saturday. Then an administrator adds each person's days on the person's page, with an
+explanation such as *Leave year 2027*.
+
+- **A balance is the sum of its entries.** Nobody edits the number itself: a mistake is corrected with another entry, so
+  the person sees where every day comes from.
+- An absence uses its days when it is approved, not when it begins. Cancelling gives the same days back.
+- A request can go over the balance. The one who decides sees how many days would be left.
+- **Public holidays are counted like other days.** Give such a day back with an entry.
+- Absences that were approved before the type got a balance do not use it. Take them into account in the first entry.
+- **The application does not calculate how much leave someone has earned by law or by a collective agreement**, and unused
+  days do not expire by themselves. Whoever adds the days decides how many there are.
 
 ## Configuration
 
@@ -137,7 +153,7 @@ Employee records are personal data, and the organisation that uses the applicati
   other fields either.
 - **No outbound connections.** The data stays in your PostgreSQL.
 - **Logs** have no names, addresses, searches or passwords. The audit log keeps numbers and field names, not values.
-- **Deleting** a person removes their record, employments and absences. The account stays closed, with its name and email address,
+- **Deleting** a person removes their record, employments, absences and balances. The account stays closed, with its name and email address,
   until deleting accounts arrives with the retention settings. Old backups keep the data until you delete them.
 - Tell your people what you store and why, and agree on how long. Nothing is deleted automatically yet.
 

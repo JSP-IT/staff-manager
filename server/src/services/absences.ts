@@ -1,10 +1,11 @@
 import { audit } from '../audit.ts';
-import { addDays, monthDays } from '../dates.ts';
+import { addDays, countWeekdays, monthDays } from '../dates.ts';
 import { violatedConstraint, type Queryable } from '../db/database.ts';
 import { conflict, forbidden, HttpError, notFound } from '../errors.ts';
 import type { AppContext } from '../http.ts';
 import { absenceActions, absencesVisibleFrom, decidesAbsences, relationTo, type AbsenceRecord, type AbsenceStatus, type Viewer } from '../policy.ts';
 import type { NewAbsence } from '../validation.ts';
+import { returnBalance, useBalance } from './balances.ts';
 import type { EmployeeService } from './employees.ts';
 
 const SELECT = `
@@ -22,6 +23,8 @@ export interface PendingAbsence extends VisibleAbsence {
   supervisorName: string | null;
   /** Approved absences of others in the same team on the same days. */
   othersAway: string[];
+  /** Days that approving would use, and what would be left. Null when the type has no balance. */
+  balance: { uses: number; left: number } | null;
 }
 
 export class AbsenceService {
@@ -50,19 +53,29 @@ export class AbsenceService {
 
   /** The requests that wait for the viewer's decision, the oldest first. */
   async pending(viewer: Viewer): Promise<PendingAbsence[]> {
-    const { rows } = await this.ctx.db.query<AbsenceRecord & { employeeName: string; supervisorId: number | null; supervisorName: string | null; othersAway: string[] }>(
+    const { rows } = await this.ctx.db.query<AbsenceRecord & { employeeName: string; supervisorId: number | null; supervisorName: string | null; othersAway: string[]; weekdays: number[]; days: number }>(
       `SELECT q.*, e.name AS "employeeName", e.supervisor_id AS "supervisorId", s.name AS "supervisorName",
               ARRAY(SELECT DISTINCT o.name FROM employees o JOIN absences b ON b.employee_id = o.id
                      WHERE o.team_id = e.team_id AND o.id <> e.id AND o.archived_at IS NULL AND b.status = 'approved'
-                       AND b.start_date <= q."endDate" AND b.end_date >= q."startDate" ORDER BY o.name) AS "othersAway"
+                       AND b.start_date <= q."endDate" AND b.end_date >= q."startDate" ORDER BY o.name) AS "othersAway",
+              t.balance_weekdays AS weekdays,
+              COALESCE((SELECT sum(b.days) FROM balance_entries b WHERE b.employee_id = e.id AND b.type_id = t.id), 0) AS days
          FROM (${SELECT} WHERE a.status = 'pending') q
          JOIN employees e ON e.id = q."employeeId" AND e.archived_at IS NULL
+         JOIN absence_types t ON t.id = q."typeId"
          LEFT JOIN employees s ON s.id = e.supervisor_id
         ORDER BY q."createdAt", q.id`,
     );
     return rows
       .filter((a) => decidesAbsences(viewer, { id: a.employeeId, supervisorId: a.supervisorId }))
-      .map(({ supervisorId, ...a }) => ({ ...a, actions: absenceActions(viewer, { id: a.employeeId, supervisorId }, a, this.ctx.today()) }));
+      .map(({ supervisorId, weekdays, days, ...a }) => {
+        const uses = countWeekdays(a.startDate, a.endDate, weekdays);
+        return {
+          ...a,
+          actions: absenceActions(viewer, { id: a.employeeId, supervisorId }, a, this.ctx.today()),
+          balance: weekdays.length > 0 ? { uses, left: days - uses } : null,
+        };
+      });
   }
 
   /**
@@ -88,6 +101,7 @@ export class AbsenceService {
         [employeeId, body.typeId, body.startDate, body.endDate, body.note, decides ? 'approved' : 'pending', decides ? viewer.userId : null, decides ? now : null, now],
       );
       const id = rows[0]!.id;
+      if (decides) await useBalance(tx, { ...body, id, employeeId }, viewer.userId, now);
       await audit(tx, now, { actorId: viewer.userId, action: decides ? 'absence.add' : 'absence.request', entity: 'absence', entityId: id });
       return id;
     });
@@ -121,6 +135,8 @@ export class AbsenceService {
       const own = employee.id === viewer.employeeId;
       if (needed === 'cancel' && !own && reason === '') throw new HttpError(400, 'Tell the person why', 'reason_required');
       await tx.query('UPDATE absences SET status = $2, reason = $3, decided_by = $4, decided_at = $5, version = version + 1 WHERE id = $1', [id, status, reason, viewer.userId, now]);
+      if (status === 'approved') await useBalance(tx, absence, viewer.userId, now);
+      if (status === 'cancelled') await returnBalance(tx, id, viewer.userId, now);
       await audit(tx, now, { actorId: viewer.userId, action, entity: 'absence', entityId: id });
     });
   }

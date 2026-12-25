@@ -85,6 +85,8 @@ export interface AbsenceType {
   nameFi: string;
   nameEn: string;
   active: boolean;
+  /** Days of the week that use the balance, 1 = Monday. Empty: no balance. */
+  balanceWeekdays: number[];
 }
 
 export type AbsenceStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
@@ -114,6 +116,23 @@ export interface PendingAbsence extends Absence {
   employeeName: string;
   supervisorName: string | null;
   othersAway: string[];
+  /** Days that approving would use, and what would be left. Null when the type has no balance. */
+  balance: { uses: number; left: number } | null;
+}
+
+export interface BalanceEntry {
+  id: number;
+  days: number;
+  note: string;
+  createdAt: string;
+  createdByName: string | null;
+  startDate: string | null;
+  endDate: string | null;
+}
+
+export interface BalanceList {
+  items: { typeId: number; left: number; waiting: number; entries: BalanceEntry[] }[];
+  canChange: boolean;
 }
 
 export interface CalendarPerson {

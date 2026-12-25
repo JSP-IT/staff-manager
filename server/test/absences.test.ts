@@ -218,12 +218,12 @@ describe('what others see', () => {
 
 describe('types', () => {
   it('in use are taken out of use instead of deleting', async () => {
-    const { id } = (await admin.api('POST', '/api/absence-types', { nameFi: 'Opintovapaa', nameEn: 'Study leave', active: true })).body;
+    const { id } = (await admin.api('POST', '/api/absence-types', { nameFi: 'Opintovapaa', nameEn: 'Study leave', active: true, balanceWeekdays: [] })).body;
     await request(worker, '2027-02-01', '2027-02-01', { typeId: id });
     expect(await admin.api('DELETE', `/api/absence-types/${id}`)).toMatchObject({ status: 409, body: { error: 'type_in_use' } });
-    expect((await admin.api('PUT', `/api/absence-types/${id}`, { nameFi: 'Opintovapaa', nameEn: 'Study leave', active: false })).status).toBe(204);
+    expect((await admin.api('PUT', `/api/absence-types/${id}`, { nameFi: 'Opintovapaa', nameEn: 'Study leave', active: false, balanceWeekdays: [] })).status).toBe(204);
     expect((await ask(worker, worker, '2027-03-01', '2027-03-01', { typeId: id })).status).toBe(404);
-    expect(await admin.api('POST', '/api/absence-types', { nameFi: 'opintovapaa', nameEn: 'X', active: true })).toMatchObject({ status: 409, body: { error: 'type_name_taken' } });
+    expect(await admin.api('POST', '/api/absence-types', { nameFi: 'opintovapaa', nameEn: 'X', active: true, balanceWeekdays: [] })).toMatchObject({ status: 409, body: { error: 'type_name_taken' } });
     await w.db.query('DELETE FROM absences');
     expect((await admin.api('DELETE', `/api/absence-types/${id}`)).status).toBe(204);
   });

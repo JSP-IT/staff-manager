@@ -9,7 +9,9 @@ interface FormState {
   nameFi: string;
   nameEn: string;
   active: boolean;
+  balanceWeekdays: number[];
 }
+const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7];
 
 export function AbsenceTypesCard() {
   const { t, locale } = useI18n();
@@ -19,6 +21,10 @@ export function AbsenceTypesCard() {
   const [flash, setFlash] = useFlash();
   const errors = fieldErrors(error, t);
   const nameOf = (x: AbsenceType) => (locale === 'fi' ? x.nameFi : x.nameEn);
+
+  /** 1 January 2024 was a Monday. */
+  const weekday = (day: number, style: 'long' | 'short') =>
+    new Intl.DateTimeFormat(locale === 'fi' ? 'fi-FI' : 'en-GB', { weekday: style, timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, day)));
 
   const act = async (fn: () => Promise<unknown>) => {
     setError(null);
@@ -43,7 +49,7 @@ export function AbsenceTypesCard() {
       title={t('types.title')}
       actions={
         !form && (
-          <button type="button" className="button button--small" onClick={() => setForm({ id: null, nameFi: '', nameEn: '', active: true })}>
+          <button type="button" className="button button--small" onClick={() => setForm({ id: null, nameFi: '', nameEn: '', active: true, balanceWeekdays: [] })}>
             {t('types.add')}
           </button>
         )
@@ -63,6 +69,22 @@ export function AbsenceTypesCard() {
           <label className="check">
             <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} /> {t('types.active')}
           </label>
+          <fieldset className="weekdays" aria-describedby="weekdays-hint">
+            <legend>{t('types.weekdays')}</legend>
+            {WEEKDAYS.map((day) => (
+              <label key={day} className="check">
+                <input
+                  type="checkbox"
+                  checked={form.balanceWeekdays.includes(day)}
+                  onChange={(e) => setForm({ ...form, balanceWeekdays: WEEKDAYS.filter((d) => (d === day ? e.target.checked : form.balanceWeekdays.includes(d))) })}
+                />{' '}
+                {weekday(day, 'long')}
+              </label>
+            ))}
+            <p id="weekdays-hint" className="field__hint">
+              {t('types.weekdaysHint')}
+            </p>
+          </fieldset>
           <div className="form-actions">
             <button type="button" className="button button--ghost" onClick={() => setForm(null)}>
               {t('common.cancel')}
@@ -78,6 +100,9 @@ export function AbsenceTypesCard() {
             <li key={x.id}>
               <span>
                 {nameOf(x)} {!x.active && <span className="badge badge--cancelled">{t('types.inactive')}</span>}
+                {x.balanceWeekdays.length > 0 && (
+                  <span className="muted block small">{t('types.uses', { days: x.balanceWeekdays.map((d) => weekday(d, 'short')).join(', ') })}</span>
+                )}
               </span>
               <span className="row-tools">
                 <button type="button" className="button button--small" aria-label={`${t('common.edit')}: ${nameOf(x)}`} onClick={() => setForm(x)}>

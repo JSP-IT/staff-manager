@@ -30,7 +30,7 @@ export function AbsencePeriod({ absence: a }: { absence: Pick<Absence, 'startDat
  * A person's absences and adding one. `own`: the viewer asks for themselves. Otherwise a supervisor or an administrator
  * adds an absence that is approved at once.
  */
-export function AbsencesCard({ employeeId, own }: { employeeId: number; own: boolean }) {
+export function AbsencesCard({ employeeId, own, onChange }: { employeeId: number; own: boolean; onChange: () => void }) {
   const { t } = useI18n();
   const { data, error: loadError, reload } = useLoader(async () => {
     const [list, types] = await Promise.all([api.get<AbsenceList>(`/api/employees/${employeeId}/absences`), api.get<AbsenceType[]>('/api/absence-types')]);
@@ -48,6 +48,7 @@ export function AbsencesCard({ employeeId, own }: { employeeId: number; own: boo
       await api.post(`/api/absences/${a.id}/cancel`, { version: a.version, reason });
       setCancelling(null);
       setFlash(t('absence.cancelled'));
+      onChange();
     } catch (err) {
       setError(err);
     }
@@ -78,6 +79,7 @@ export function AbsencesCard({ employeeId, own }: { employeeId: number; own: boo
             setAdding(false);
             if (!saved) return;
             setFlash(t(own ? 'absence.sent' : 'common.saved'));
+            onChange();
             await reload();
           }}
         />

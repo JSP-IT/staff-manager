@@ -11,6 +11,7 @@ All notable changes to this project are documented in this file. The format is b
 - Employee directory with teams and supervisors, and employments with dates, type and weekly hours.
 - Roles for employees, supervisors and administrators, checked on the server for every request.
 - Absence requests with approval, refusal and cancelling, configurable types, and a calendar of who is away.
+- Leave balances as a sum of entries, for the types of absence and days of the week that administrators choose.
 - Self-service: own details, own employments and changing the own work phone.
 - Archiving, restoring and deleting a person.
 - Accounts with passwords, and an audit log that cannot be edited.

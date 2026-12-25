@@ -1188,3 +1188,46 @@ fieldset:disabled textarea {
 .inline-form--wrap .field {
   margin-bottom: 0;
 }
+
+/* ---- Leave balances -------------------------------------------------------------------------- */
+.balance__left {
+  font-weight: 600;
+}
+.balance__left--over {
+  color: var(--danger);
+}
+.balance details {
+  flex-basis: 100%;
+}
+.balance summary {
+  width: fit-content;
+  cursor: pointer;
+}
+.balance__entries {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0 0 0 14px;
+}
+.balance__entries li {
+  flex-wrap: nowrap;
+  align-items: start;
+}
+.balance__days {
+  white-space: nowrap;
+}
+.weekdays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 14px 0 0;
+  padding: 0;
+  border: 0;
+}
+.weekdays legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 600;
+}
+.weekdays .field__hint {
+  flex-basis: 100%;
+}
