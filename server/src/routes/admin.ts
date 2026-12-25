@@ -15,13 +15,13 @@ const AUDIT_PAGE = 50;
 export function registerAdminRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.get('/api/settings', access('admin'), async () => getSettings(ctx.db));
 
-  app.put('/api/settings', access('admin'), async (req) => {
+  app.put('/api/settings', access('admin'), async (req, reply) => {
     const body = settingsBody.parse(req.body);
     await ctx.db.transaction(async (tx) => {
       await saveSettings(tx, body);
       await audit(tx, ctx.now(), { actorId: currentUser(req).userId, action: 'settings.update', entity: 'settings', fields: Object.keys(body) });
     });
-    return body;
+    return reply.status(204).send();
   });
 
   app.get('/api/users', access('admin'), async () => {
@@ -96,7 +96,8 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: AppContext): void
          FROM audit_log a
          LEFT JOIN users actor ON actor.id = a.actor_id
          LEFT JOIN employments m ON a.entity = 'employment' AND m.id = a.entity_id
-         LEFT JOIN employees person ON (a.entity = 'employee' AND person.id = a.entity_id) OR person.id = m.employee_id
+         LEFT JOIN absences absence ON a.entity = 'absence' AND absence.id = a.entity_id
+         LEFT JOIN employees person ON person.id = CASE a.entity WHEN 'employee' THEN a.entity_id ELSE COALESCE(m.employee_id, absence.employee_id) END
          LEFT JOIN users target ON a.entity = 'user' AND target.id = a.entity_id
          LEFT JOIN teams team ON a.entity = 'team' AND team.id = a.entity_id
         WHERE $1::bigint IS NULL OR a.id < $1

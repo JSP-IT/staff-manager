@@ -39,7 +39,7 @@ try {
   const applied = await migrate(db);
   if (applied.length > 0) app.log.info({ applied }, 'database migrated');
   if (config.sampleData) {
-    const added = await addSampleData(db, new Date(), config.timeZone);
+    const added = await addSampleData(db, new Date(), config.timeZone, config.sampleData);
     app.log.warn(added ? 'sample data added: its passwords are public' : 'sample data not added: the database is in use');
   }
   await app.listen({ host: config.host, port: config.port });

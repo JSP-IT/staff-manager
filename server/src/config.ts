@@ -18,8 +18,8 @@ export interface Config {
   trustProxy: boolean;
   /** Decides which day "today" is, for employments that are in force. */
   timeZone: string;
-  /** Adds a fictitious company to an empty database. */
-  sampleData: boolean;
+  /** Language of the fictitious company that is added to an empty database, or null for none. */
+  sampleData: 'fi' | 'en' | null;
   logLevel: string;
 }
 
@@ -29,6 +29,14 @@ function bool(name: string, value: string | undefined, fallback: boolean): boole
   if (value === 'false') return false;
   // A typing error must not silently turn a protection off.
   throw new Error(`${name} must be true or false`);
+}
+
+/** SAMPLE_DATA: fi or en, or true for Finnish. */
+function sampleData(value: string | undefined): Config['sampleData'] {
+  if (value === 'fi' || value === 'en') return value;
+  if (value === 'true') return 'fi';
+  if (value === undefined || value === '' || value === 'false') return null;
+  throw new Error('SAMPLE_DATA must be fi, en, true or false');
 }
 
 function int(name: string, value: string | undefined, fallback: number, min: number, max: number): number {
@@ -79,7 +87,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     sessionMaxHours: int('SESSION_MAX_HOURS', env.SESSION_MAX_HOURS, 24 * 7, 1, 24 * 90),
     trustProxy: bool('TRUST_PROXY', env.TRUST_PROXY, false),
     timeZone: timeZone(env.TIME_ZONE),
-    sampleData: bool('SAMPLE_DATA', env.SAMPLE_DATA, false),
+    sampleData: sampleData(env.SAMPLE_DATA),
     logLevel: env.LOG_LEVEL || 'info',
   };
 }

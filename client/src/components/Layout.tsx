@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router';
-import { ContactRound, History, House, KeyRound, LogOut, Menu, Network, Settings, X } from 'lucide-react';
+import { CalendarDays, ClipboardCheck, ContactRound, History, House, KeyRound, LogOut, Menu, Network, Settings, X } from 'lucide-react';
 import { useAuth } from '../auth.tsx';
 import { useI18n } from '../i18n/index.tsx';
 import { Logo } from './Logo.tsx';
@@ -46,6 +46,8 @@ export function Layout({ children }: { children: ReactNode }) {
   const links = [
     { to: '/', label: t('nav.home'), icon: <House size={18} />, end: true },
     { to: '/employees', label: t('nav.employees'), icon: <ContactRound size={18} /> },
+    { to: '/absences', label: t('nav.absences'), icon: <CalendarDays size={18} /> },
+    ...(user && user.role !== 'employee' ? [{ to: '/approvals', label: t('nav.approvals'), icon: <ClipboardCheck size={18} /> }] : []),
     { to: '/teams', label: t('nav.teams'), icon: <Network size={18} /> },
     ...(isAdmin
       ? [

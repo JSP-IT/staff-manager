@@ -3,6 +3,8 @@ import { useAuth } from './auth.tsx';
 import { Layout } from './components/Layout.tsx';
 import { Loading, Notice, PageHeader } from './components/ui.tsx';
 import { useI18n } from './i18n/index.tsx';
+import { AbsencesPage } from './pages/AbsencesPage.tsx';
+import { ApprovalsPage } from './pages/ApprovalsPage.tsx';
 import { AuditPage } from './pages/AuditPage.tsx';
 import { LoginPage, SetupPage } from './pages/AuthPages.tsx';
 import { EmployeeEditPage } from './pages/EmployeeEditPage.tsx';
@@ -51,6 +53,8 @@ export function AppRoutes() {
         <Route path="/employees/new" element={isAdmin ? <EmployeeEditPage /> : <Navigate to="/employees" replace />} />
         <Route path="/employees/:id" element={<EmployeePage />} />
         <Route path="/employees/:id/edit" element={<EmployeeEditPage />} />
+        <Route path="/absences" element={<AbsencesPage />} />
+        <Route path="/approvals" element={user.role === 'employee' ? <Navigate to="/absences" replace /> : <ApprovalsPage />} />
         <Route path="/teams" element={<TeamsPage />} />
         <Route path="/users" element={isAdmin ? <UsersPage /> : <Navigate to="/" replace />} />
         <Route path="/audit" element={isAdmin ? <AuditPage /> : <Navigate to="/" replace />} />

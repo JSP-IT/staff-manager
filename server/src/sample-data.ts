@@ -1,23 +1,29 @@
 import { hashPassword } from './auth/password.ts';
-import { todayIn } from './dates.ts';
+import { addDays, todayIn } from './dates.ts';
 import type { Db } from './db/database.ts';
 import { saveSettings } from './settings.ts';
 
 /** Public, so never for real use. */
 export const SAMPLE_PASSWORD = 'sample-password';
 
-type Person = [name: string, title: string, team: string | null, supervisor: number | null, role: string | null, kind: string, months: number, hours: number | null];
+type Text = Record<'fi' | 'en', string>;
+type Person = [name: string, title: Text, team: Text | null, supervisor: number | null, role: string | null, kind: string, months: number, hours: number | null];
+
+const OFFICE: Text = { fi: 'Hallinto', en: 'Management' };
+const INSTALLATION: Text = { fi: 'Asennus', en: 'Installation' };
+const SALES: Text = { fi: 'Myynti', en: 'Sales' };
+const INSTALLER: Text = { fi: 'Asentaja', en: 'Installer' };
 
 /** Invented people of an invented company. `supervisor` is the row of the list, counted from 0. */
 const PEOPLE: Person[] = [
-  ['Aino Esimerkki', 'Toimitusjohtaja', 'Hallinto', null, 'admin', 'permanent', 96, 37.5],
-  ['Eero Malli', 'Työnjohtaja', 'Asennus', 0, 'supervisor', 'permanent', 70, 40],
-  ['Helmi Kokeilu', 'Asentaja', 'Asennus', 1, 'employee', 'permanent', 31, 40],
-  ['Onni Näyte', 'Asentaja', 'Asennus', 1, 'employee', 'fixed_term', 5, 40],
-  ['Venla Harjoitus', 'Harjoittelija', 'Asennus', 1, null, 'trainee', 1, 30],
-  ['Leo Testinen', 'Myyntipäällikkö', 'Myynti', 0, 'supervisor', 'permanent', 44, 37.5],
-  ['Sofia Demola', 'Asiakaspalvelija', 'Myynti', 5, 'employee', 'permanent', 20, 25],
-  ['Väinö Keksitty', 'Varastotyöntekijä', null, 0, null, 'on_call', 9, null],
+  ['Aino Esimerkki', { fi: 'Toimitusjohtaja', en: 'Managing director' }, OFFICE, null, 'admin', 'permanent', 96, 37.5],
+  ['Eero Malli', { fi: 'Työnjohtaja', en: 'Foreperson' }, INSTALLATION, 0, 'supervisor', 'permanent', 70, 40],
+  ['Helmi Kokeilu', INSTALLER, INSTALLATION, 1, 'employee', 'permanent', 31, 40],
+  ['Onni Näyte', INSTALLER, INSTALLATION, 1, 'employee', 'fixed_term', 5, 40],
+  ['Venla Harjoitus', { fi: 'Harjoittelija', en: 'Trainee' }, INSTALLATION, 1, null, 'trainee', 1, 30],
+  ['Leo Testinen', { fi: 'Myyntipäällikkö', en: 'Sales manager' }, SALES, 0, 'supervisor', 'permanent', 44, 37.5],
+  ['Sofia Demola', { fi: 'Asiakaspalvelija', en: 'Customer service' }, SALES, 5, 'employee', 'permanent', 20, 25],
+  ['Väinö Keksitty', { fi: 'Varastotyöntekijä', en: 'Warehouse worker' }, null, 0, null, 'on_call', 9, null],
 ];
 
 const emailOf = (name: string) =>
@@ -31,7 +37,7 @@ function monthsFrom(date: string, months: number): string {
 }
 
 /** Adds a fictitious company, but only to a database without accounts and people. Tells whether it did. */
-export async function addSampleData(db: Db, now: Date, timeZone: string): Promise<boolean> {
+export async function addSampleData(db: Db, now: Date, timeZone: string, locale: 'fi' | 'en'): Promise<boolean> {
   const hash = await hashPassword(SAMPLE_PASSWORD);
   const today = todayIn(timeZone, now);
   return db.transaction(async (tx) => {
@@ -40,15 +46,16 @@ export async function addSampleData(db: Db, now: Date, timeZone: string): Promis
     if (rows.length > 0) return false;
 
     const insert = async (sql: string, values: unknown[]) => (await tx.query<{ id: number }>(`${sql} RETURNING id`, values)).rows[0]!.id;
-    await saveSettings(tx, { organizationName: 'Esimerkkiasennus Oy' });
+    await saveSettings(tx, { organizationName: locale === 'fi' ? 'Esimerkkiasennus Oy' : 'Example Installations Ltd' });
     const teams = new Map<string, number>();
     const ids: number[] = [];
-    for (const [i, [name, title, team, supervisor, role, kind, months, hours]] of PEOPLE.entries()) {
+    for (const [i, [name, title, teamName, supervisor, role, kind, months, hours]] of PEOPLE.entries()) {
+      const team = teamName?.[locale];
       if (team && !teams.has(team)) teams.set(team, await insert('INSERT INTO teams (name, created_at) VALUES ($1, $2)', [team, now]));
       const userId = role
         ? await insert(
-            "INSERT INTO users (email, name, password_hash, role, locale, created_at, updated_at) VALUES ($1, $2, $3, $4, 'fi', $5, $5)",
-            [emailOf(name), name, hash, role, now],
+            'INSERT INTO users (email, name, password_hash, role, locale, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $6)',
+            [emailOf(name), name, hash, role, locale, now],
           )
         : null;
       const id = await insert(
@@ -57,7 +64,7 @@ export async function addSampleData(db: Db, now: Date, timeZone: string): Promis
         [
           name,
           String(1001 + i),
-          title,
+          title[locale],
           emailOf(name),
           `050 555 01${String(10 + i)}`,
           team ? teams.get(team) : null,
@@ -73,6 +80,31 @@ export async function addSampleData(db: Db, now: Date, timeZone: string): Promis
         [id, kind, monthsFrom(today, -months), end, hours, now],
       );
     }
+
+    // Absences around today, so that the calendar and the approvals have something to show.
+    const type = async (name: string) => (await tx.query<{ id: number }>('SELECT id FROM absence_types WHERE name_en = $1', [name])).rows[0]!.id;
+    const [annual, other] = [await type('Annual leave'), await type('Other leave')];
+    const add = (person: number, typeId: number, from: number, to: number, note: string, decidedBy: number | null) =>
+      tx.query(
+        `INSERT INTO absences (employee_id, type_id, start_date, end_date, note, status, decided_by, decided_at, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, (SELECT user_id FROM employees WHERE id = $7), $8, $9)`,
+        [
+          ids[person],
+          typeId,
+          addDays(today, from),
+          addDays(today, to),
+          note,
+          decidedBy === null ? 'pending' : 'approved',
+          decidedBy === null ? null : ids[decidedBy],
+          decidedBy === null ? null : now,
+          now,
+        ],
+      );
+    await add(2, annual, -2, 4, '', 1);
+    await add(6, annual, 3, 9, '', 5);
+    await add(1, annual, 6, 12, '', 0);
+    await add(3, annual, 7, 11, locale === 'fi' ? 'Matka on jo varattu.' : 'The trip is already booked.', null);
+    await add(2, other, 20, 20, '', null);
     return true;
   });
 }

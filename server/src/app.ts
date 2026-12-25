@@ -12,6 +12,7 @@ import { todayIn } from './dates.ts';
 import type { Db } from './db/database.ts';
 import { HttpError } from './errors.ts';
 import { access, CSRF_HEADER, CSRF_VALUE, enforceAccess, parseCookies, type AppContext, type RouteAccess } from './http.ts';
+import { registerAbsenceRoutes } from './routes/absences.ts';
 import { registerAdminRoutes } from './routes/admin.ts';
 import { registerAuthRoutes } from './routes/auth.ts';
 import { registerEmployeeRoutes } from './routes/employees.ts';
@@ -134,6 +135,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
   registerAuthRoutes(app, ctx);
   registerEmployeeRoutes(app, ctx);
+  registerAbsenceRoutes(app, ctx);
   registerTeamRoutes(app, ctx);
   registerAdminRoutes(app, ctx);
   app.all('/api/*', access('public'), async () => {

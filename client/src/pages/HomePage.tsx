@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { api } from '../api/client.ts';
-import type { Employee, EmployeeDetails } from '../api/types.ts';
+import type { Employee, EmployeeDetails, PendingAbsence } from '../api/types.ts';
 import { useAuth } from '../auth.tsx';
 import { EmployeeFacts, EmployeeTable, EmploymentText } from '../components/employees.tsx';
 import { Card, ErrorNotice, Loading, Notice, PageHeader, useLoader } from '../components/ui.tsx';
@@ -16,11 +16,18 @@ export function HomePage() {
     return { me, reports };
   }, [employeeId]);
 
+  const pending = useLoader(() => (user?.role === 'employee' ? Promise.resolve([]) : api.get<PendingAbsence[]>('/api/absences/pending')), [user?.role]);
+
   if (!data) return error ? <ErrorNotice error={error} /> : <Loading />;
   const { me, reports } = data;
   return (
     <>
       <PageHeader title={t('home.title', { name: user?.name.split(' ')[0] ?? '' })} />
+      {(pending.data?.length ?? 0) > 0 && (
+        <Notice kind="warning">
+          <Link to="/approvals">{t('home.pending', { count: pending.data!.length })}</Link>
+        </Notice>
+      )}
       {!me && <Notice>{t(isAdmin ? 'home.notLinkedAdmin' : 'home.notLinked')}</Notice>}
       {me && (
         <div className="settings-grid">

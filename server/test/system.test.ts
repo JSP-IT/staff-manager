@@ -102,6 +102,13 @@ describe('the database', () => {
     expect(runs.flat()).toEqual(loadMigrations().map((m) => m.version));
   });
 
+  it('gets only the new migrations when it has been in use', async () => {
+    const { db } = await emptyDatabase();
+    const all = loadMigrations();
+    await migrate(db, all.slice(0, 1));
+    expect(await migrate(db)).toEqual(all.slice(1).map((m) => m.version));
+  });
+
   it('is left as it was when a migration fails', async () => {
     const { db } = await emptyDatabase();
     const bad = [...loadMigrations(), { version: 999, name: '999_bad.sql', sql: 'CREATE TABLE extra (id int); SELECT broken;' }];
@@ -110,13 +117,14 @@ describe('the database', () => {
     expect(rows).toEqual([]);
   });
 
-  it('gets sample data only when it is empty', async () => {
+  it.each(['fi', 'en'] as const)('gets sample data in %s only when it is empty', async (locale) => {
     const w = await world();
-    expect(await addSampleData(w.db, w.clock.now, 'Europe/Helsinki')).toBe(true);
-    expect(await addSampleData(w.db, w.clock.now, 'Europe/Helsinki')).toBe(false);
+    expect(await addSampleData(w.db, w.clock.now, 'Europe/Helsinki', locale)).toBe(true);
+    expect(await addSampleData(w.db, w.clock.now, 'Europe/Helsinki', locale)).toBe(false);
     const admin = await w.signIn('aino@example.com', SAMPLE_PASSWORD);
     const people = (await admin('GET', '/api/employees')).body;
     expect(people).toHaveLength(8);
+    expect(people[0].jobTitle).toBe(locale === 'fi' ? 'Toimitusjohtaja' : 'Managing director');
     const { rows } = await w.db.query<{ email: string }>("SELECT email FROM users WHERE email NOT LIKE '%@example.com'");
     expect(rows).toEqual([]);
   });
@@ -126,12 +134,13 @@ describe('configuration', () => {
   const url = 'postgres://user:hidden-password@db/app';
 
   it('has safe defaults in production', () => {
-    expect(loadConfig({ NODE_ENV: 'production', DATABASE_URL: url })).toMatchObject({ cookieSecure: true, trustProxy: false, sampleData: false });
+    expect(loadConfig({ NODE_ENV: 'production', DATABASE_URL: url })).toMatchObject({ cookieSecure: true, trustProxy: false, sampleData: null });
   });
 
   it('refuses mistakes without repeating the password', () => {
     expect(() => loadConfig({})).toThrow('DATABASE_URL');
     expect(() => loadConfig({ DATABASE_URL: url, COOKIE_SECURE: 'yes' })).toThrow('COOKIE_SECURE');
+    expect(() => loadConfig({ DATABASE_URL: url, SAMPLE_DATA: 'yes' })).toThrow('SAMPLE_DATA');
     expect(() => loadConfig({ DATABASE_URL: url, TIME_ZONE: 'Mars/Base' })).toThrow('TIME_ZONE');
     expect(() => loadConfig({ DATABASE_URL: `mysql${url}` })).toThrow(/^DATABASE_URL must start with postgres:\/\/$/);
   });

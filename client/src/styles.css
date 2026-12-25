@@ -1085,6 +1085,101 @@ fieldset:disabled textarea {
   font-size: 0.86rem;
 }
 
+/* ---- Absences -------------------------------------------------------------------------------- */
+.preserve-lines {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.badge--waiting {
+  color: var(--a-progress-fg);
+  background: var(--a-progress-bg);
+}
+.badge--rejected {
+  color: var(--a-overdue-fg);
+  background: var(--a-overdue-bg);
+}
+.calendar {
+  /* The hidden texts of the cells are placed inside this box, so that they do not widen the page. */
+  position: relative;
+  overflow-x: auto;
+}
+.calendar table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.calendar th,
+.calendar td {
+  min-width: 22px;
+  height: 36px;
+  padding: 2px 0;
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 500;
+  border: 1px solid var(--border);
+}
+.calendar thead th {
+  color: var(--muted);
+}
+.calendar .calendar__name {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 140px;
+  padding: 2px 16px;
+  text-align: left;
+  background: var(--surface);
+}
+.calendar__weekend {
+  background: var(--surface-3);
+}
+.calendar thead .calendar__today {
+  color: var(--primary-contrast);
+  background: var(--primary);
+}
+.calendar__away,
+.calendar__sample {
+  background: var(--primary);
+}
+.calendar__away.calendar__weekend {
+  opacity: 0.6;
+}
+.calendar__sample {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  vertical-align: -2px;
+}
+.table-card .card__header {
+  flex-wrap: wrap;
+}
+.calendar__tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.calendar__tools select {
+  width: auto;
+}
+.calendar__month {
+  min-width: 7.5em;
+  text-align: center;
+  font-weight: 600;
+}
+.calendar__month::first-letter {
+  text-transform: uppercase;
+}
+.calendar__legend,
+.calendar__empty {
+  margin: 0;
+  padding: 12px 16px;
+}
+
 /* ---- Forms on one line ----------------------------------------------------------------------- */
 .inline-form--wrap {
   flex-wrap: wrap;

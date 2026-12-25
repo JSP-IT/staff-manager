@@ -79,3 +79,45 @@ export interface AuditItem {
   targetName: string | null;
   employeeId: number | null;
 }
+
+export interface AbsenceType {
+  id: number;
+  nameFi: string;
+  nameEn: string;
+  active: boolean;
+}
+
+export type AbsenceStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+
+export interface Absence {
+  id: number;
+  employeeId: number;
+  typeId: number;
+  startDate: string;
+  endDate: string;
+  note: string;
+  reason: string;
+  status: AbsenceStatus;
+  decidedByName: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+  version: number;
+  actions: ('decide' | 'cancel')[];
+}
+
+export interface AbsenceList {
+  items: Absence[];
+  canAdd: boolean;
+}
+
+export interface PendingAbsence extends Absence {
+  employeeName: string;
+  supervisorName: string | null;
+  othersAway: string[];
+}
+
+export interface CalendarPerson {
+  employeeId: number;
+  name: string;
+  days: { startDate: string; endDate: string }[];
+}

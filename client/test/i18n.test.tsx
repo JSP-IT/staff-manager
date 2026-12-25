@@ -44,7 +44,7 @@ describe('translations', () => {
 
   it('have no message that nothing uses', () => {
     const client = read('../src');
-    const dynamic = /^(action|field|issue|error|kind|role|theme|employees\.scope)\./;
+    const dynamic = /^(action|field|issue|error|kind|role|theme|employees\.scope|absence\.status)\./;
     const unused = Object.keys(en).filter((k) => !dynamic.test(k) && !client.includes(`'${k.replace(/\.one$/, '')}'`));
     expect(unused).toEqual([]);
   });
