@@ -1,0 +1,47 @@
+# JSP-StaffManager with its database. Before the first start: cp .env.example .env, and set the password in it.
+services:
+  app:
+    build: .
+    image: jsp-staffmanager
+    restart: unless-stopped
+    ports:
+      # Only this computer. For others, put a reverse proxy with HTTPS in front.
+      - "127.0.0.1:${PORT:-3000}:3000"
+    environment:
+      DATABASE_URL: postgres://staffmanager:${POSTGRES_PASSWORD}@db:5432/staffmanager
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      TIME_ZONE: ${TIME_ZONE:-Europe/Helsinki}
+      SAMPLE_DATA: ${SAMPLE_DATA:-false}
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [internal, web]
+
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: staffmanager
+      POSTGRES_DB: staffmanager
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the file .env}
+    volumes:
+      - data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U staffmanager -d staffmanager"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [internal]
+
+networks:
+  # The database has no way out and no port on the host.
+  internal:
+    internal: true
+  web:
+
+volumes:
+  data:

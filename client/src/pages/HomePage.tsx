@@ -1,0 +1,60 @@
+import { Link } from 'react-router';
+import { api } from '../api/client.ts';
+import type { Employee, EmployeeDetails } from '../api/types.ts';
+import { useAuth } from '../auth.tsx';
+import { EmployeeFacts, EmployeeTable, EmploymentText } from '../components/employees.tsx';
+import { Card, ErrorNotice, Loading, Notice, PageHeader, useLoader } from '../components/ui.tsx';
+import { useI18n } from '../i18n/index.tsx';
+
+export function HomePage() {
+  const { t } = useI18n();
+  const { user, isAdmin } = useAuth();
+  const employeeId = user?.employeeId ?? null;
+  const { data, error } = useLoader(async () => {
+    if (employeeId === null) return { me: null, reports: [] };
+    const [me, reports] = await Promise.all([api.get<EmployeeDetails>(`/api/employees/${employeeId}`), api.get<Employee[]>('/api/employees?scope=reports')]);
+    return { me, reports };
+  }, [employeeId]);
+
+  if (!data) return error ? <ErrorNotice error={error} /> : <Loading />;
+  const { me, reports } = data;
+  return (
+    <>
+      <PageHeader title={t('home.title', { name: user?.name.split(' ')[0] ?? '' })} />
+      {!me && <Notice>{t(isAdmin ? 'home.notLinkedAdmin' : 'home.notLinked')}</Notice>}
+      {me && (
+        <div className="settings-grid">
+          <Card
+            title={t('home.details')}
+            actions={
+              <Link to={`/employees/${me.id}/edit`} className="button button--small">
+                {t('common.edit')}
+              </Link>
+            }
+          >
+            <EmployeeFacts employee={me} />
+          </Card>
+          <Card title={t('employment.title')}>
+            {me.employments?.length ? (
+              <ul className="compact-list">
+                {me.employments.map((e) => (
+                  <li key={e.id}>
+                    <EmploymentText employment={e} />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">{t('employment.empty')}</p>
+            )}
+            <p className="muted small">{t('home.corrections')}</p>
+          </Card>
+        </div>
+      )}
+      {user?.role !== 'employee' && reports.length > 0 && (
+        <Card title={t('home.reports')} className="table-card">
+          <EmployeeTable employees={reports} />
+        </Card>
+      )}
+    </>
+  );
+}

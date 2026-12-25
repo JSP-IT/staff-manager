@@ -1,0 +1,89 @@
+import { z } from 'zod';
+import { MIN_PASSWORD_LENGTH } from './auth/password.ts';
+import { ROLES } from './policy.ts';
+
+/** One line of text: trimmed, normalised and without control characters. */
+const line = (max: number, min = 0) =>
+  z
+    .string()
+    .transform((s) => s.normalize('NFC').trim())
+    .pipe(
+      z
+        .string()
+        .min(min, 'required')
+        .max(max, 'too_long')
+        .regex(/^\P{Cc}*$/u, 'invalid_characters'),
+    );
+
+const email = z
+  .string()
+  .transform((s) => s.normalize('NFC').trim().toLowerCase())
+  .pipe(z.email('invalid_email').max(254, 'too_long'));
+const password = z.string().min(MIN_PASSWORD_LENGTH, 'too_short').max(200, 'too_long');
+const locale = z.enum(['fi', 'en']);
+const role = z.enum(ROLES);
+const id = z.int().positive().max(Number.MAX_SAFE_INTEGER);
+const date = z.iso.date('invalid_date').refine((d) => d >= '1900-01-01' && d <= '2200-12-31', 'invalid_date');
+
+export const idParams = z.strictObject({ id: z.string().regex(/^[1-9]\d{0,15}$/).transform(Number) });
+
+export const setupBody = z.strictObject({ name: line(120, 1), email, password, organizationName: line(120), locale });
+export const loginBody = z.strictObject({ email: z.string().max(254).transform((s) => s.normalize('NFC').trim().toLowerCase()), password: z.string().max(200) });
+export const profileBody = z.strictObject({ locale });
+export const passwordBody = z.strictObject({ currentPassword: z.string().max(200), newPassword: password });
+export const settingsBody = z.strictObject({ organizationName: line(120) });
+
+export const createUserBody = z.strictObject({ name: line(120, 1), email, password, role, locale: locale.default('fi') });
+export const updateUserBody = z
+  .strictObject({ name: line(120, 1), role, disabled: z.boolean(), password })
+  .partial()
+  .refine((b) => Object.keys(b).length > 0, 'empty');
+
+export const teamBody = z.strictObject({ name: line(80, 1) });
+
+const employeeFields = {
+  name: line(120, 1),
+  employeeNumber: line(30)
+    .transform((s) => s || null)
+    .nullable(),
+  jobTitle: line(120),
+  workEmail: z.union([z.literal(''), email]),
+  workPhone: line(40).pipe(z.string().regex(/^[+\d ()/-]*$/, 'invalid_phone')),
+  teamId: id.nullable(),
+  supervisorId: id.nullable(),
+  userId: id.nullable(),
+};
+export const createEmployeeBody = z.strictObject({
+  ...employeeFields,
+  employeeNumber: employeeFields.employeeNumber.default(null),
+  jobTitle: employeeFields.jobTitle.default(''),
+  workEmail: employeeFields.workEmail.default(''),
+  workPhone: employeeFields.workPhone.default(''),
+  teamId: employeeFields.teamId.default(null),
+  supervisorId: employeeFields.supervisorId.default(null),
+  userId: employeeFields.userId.default(null),
+});
+/** `version` is the one the person saw when they opened the form. */
+export const updateEmployeeBody = z.strictObject({ ...z.strictObject(employeeFields).partial().shape, version: z.int().positive() });
+
+export const employeeQuery = z.strictObject({
+  q: z.string().max(100).default(''),
+  teamId: z.string().regex(/^[1-9]\d{0,15}$/).transform(Number).optional(),
+  scope: z.enum(['all', 'reports', 'archived']).default('all'),
+});
+
+export const employmentBody = z
+  .strictObject({
+    kind: z.enum(['permanent', 'fixed_term', 'on_call', 'trainee']),
+    startDate: date,
+    endDate: date.nullable().default(null),
+    weeklyHours: z.number().positive('invalid_hours').max(80, 'invalid_hours').multipleOf(0.01, 'invalid_hours').nullable().default(null),
+  })
+  .refine((e) => e.endDate === null || e.endDate >= e.startDate, { path: ['endDate'], message: 'before_start' })
+  .refine((e) => e.kind !== 'fixed_term' || e.endDate !== null, { path: ['endDate'], message: 'fixed_term_needs_end' });
+
+export const auditQuery = z.strictObject({ before: z.string().regex(/^[1-9]\d{0,15}$/).transform(Number).optional() });
+
+export type CreateEmployee = z.output<typeof createEmployeeBody>;
+export type UpdateEmployee = z.output<typeof updateEmployeeBody>;
+export type Employment = z.output<typeof employmentBody>;
