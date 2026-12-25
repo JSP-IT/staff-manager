@@ -39,7 +39,7 @@ const date = z.iso.date('invalid_date').refine((d) => d >= '1900-01-01' && d <= 
 
 export const idParams = z.strictObject({ id: z.string().regex(/^[1-9]\d{0,15}$/).transform(Number) });
 
-export const setupBody = z.strictObject({ name: line(120, 1), email, password, organizationName: line(120), locale });
+export const setupBody = z.strictObject({ name: line(120, 1), email, password, organizationName: line(120).default(''), locale, code: z.string().max(100).default('') });
 export const loginBody = z.strictObject({ email: z.string().max(254).transform((s) => s.normalize('NFC').trim().toLowerCase()), password: z.string().max(200) });
 export const profileBody = z.strictObject({ locale });
 export const passwordBody = z.strictObject({ currentPassword: z.string().max(200), newPassword: password });
@@ -131,6 +131,32 @@ const years = z.int('invalid_years').min(1, 'invalid_years').max(50, 'invalid_ye
 export const retentionBody = z.strictObject({ archivedYears: years, absenceYears: years, auditYears: years });
 
 export const auditQuery = z.strictObject({ before: z.string().regex(/^[1-9]\d{0,15}$/).transform(Number).optional() });
+
+// Requests of JSP-IT Business Suite. A parameter that a later version of the contract adds is not an error.
+const tz = z
+  .string()
+  .max(64)
+  .regex(/^[A-Za-z][A-Za-z0-9_+/-]*$/)
+  .refine((name) => {
+    try {
+      return Boolean(new Intl.DateTimeFormat('en', { timeZone: name }));
+    } catch {
+      return false;
+    }
+  }, 'invalid_time_zone')
+  .optional();
+export const demoQuery = z.object({ tz });
+export const feedQuery = z.object({ date: date.optional(), tz });
+export const agendaQuery = z
+  .object({ from: date, to: date, tz })
+  .refine((p) => p.to >= p.from, { path: ['to'], message: 'before_start' })
+  .refine((p) => Date.parse(p.to) - Date.parse(p.from) <= 92 * 86_400_000, { path: ['to'], message: 'too_long' });
+export const notificationsQuery = z.object({
+  since: z.iso
+    .datetime({ offset: true })
+    .transform((s) => new Date(s))
+    .optional(),
+});
 
 export type CreateEmployee = z.output<typeof createEmployeeBody>;
 export type UpdateEmployee = z.output<typeof updateEmployeeBody>;

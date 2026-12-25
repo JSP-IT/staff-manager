@@ -26,13 +26,20 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: AppContext): void
 
   app.get('/api/users', access('admin'), async () => {
     const { rows } = await ctx.db.query(
-      `SELECT u.id, u.email, u.name, u.role, u.disabled, e.id AS "employeeId"
+      `SELECT u.id, u.email, u.name, u.role, u.disabled, u.password_hash IS NOT NULL AS "hasPassword", u.oidc_subject IS NOT NULL AS "singleSignOn",
+              e.id AS "employeeId"
          FROM users u LEFT JOIN employees e ON e.user_id = u.id ORDER BY lower(u.name), u.id`,
     );
     return rows;
   });
 
+  /** With single sign-on only, accounts come from the provider and have no passwords. */
+  const requireLocalLogin = () => {
+    if (!ctx.config.localLogin) throw notFound('Password sign-in');
+  };
+
   app.post('/api/users', access('admin'), async (req, reply) => {
+    requireLocalLogin();
     const body = createUserBody.parse(req.body);
     const hash = await hashPassword(body.password);
     const now = ctx.now();
@@ -56,11 +63,12 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: AppContext): void
     const admin = currentUser(req);
     const { id } = idParams.parse(req.params);
     const body = updateUserBody.parse(req.body);
+    if (body.password) requireLocalLogin();
     const hash = body.password ? await hashPassword(body.password) : null;
     const now = ctx.now();
     await ctx.db.transaction(async (tx) => {
       if (id === admin.userId && body.disabled) throw conflict('You cannot close your own account', 'own_account');
-      if ((body.role && body.role !== 'admin') || body.disabled) await requireAnotherAdmin(tx, id);
+      if ((body.role && body.role !== 'admin') || body.disabled) await requireAnotherAdmin(tx, id, ctx.config);
       const { rows } = await tx.query<{ name: string; role: Role; disabled: boolean }>('SELECT name, role, disabled FROM users WHERE id = $1 FOR UPDATE', [id]);
       const old = rows[0];
       if (!old) throw notFound('User');

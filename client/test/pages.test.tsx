@@ -10,7 +10,7 @@ function start(path: string, who: object | null, answers: Record<string, Body | 
   const calls = mockFetch((url, init) => {
     const key = `${init.method} ${url}`;
     if (key in answers) return Array.isArray(answers[key]) ? { body: answers[key] } : (answers[key] as Body);
-    if (key === 'GET /api/auth/status') return { body: { setupRequired: false, user: who, organizationName: 'Example Ltd' } };
+    if (key === 'GET /api/auth/status') return { body: { setupRequired: false, user: who, organizationName: 'Example Ltd', localLogin: true, sso: null, suiteUrl: null, hasPassword: true } };
     if (/^GET .*\/absences$/.test(key)) return { body: { items: [], canAdd: true } };
     if (/^GET .*\/balances$/.test(key)) return { body: { items: [], canChange: false } };
     if (init.method === 'GET') return { body: [] };

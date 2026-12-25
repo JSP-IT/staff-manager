@@ -65,12 +65,12 @@ export interface Person {
   email: string;
 }
 
-export async function world(options: { config?: Partial<Config>; clientDir?: string } = {}): Promise<World> {
+export async function world(options: { config?: Partial<Config>; clientDir?: string; env?: Record<string, string> } = {}): Promise<World> {
   const { db, url } = await emptyDatabase();
   await migrate(db);
   const clock = { now: new Date('2026-12-28T10:00:00Z') };
   const logs: string[] = [];
-  const config = { ...loadConfig({ DATABASE_URL: url, CLIENT_DIR: options.clientDir ?? '' }), ...options.config };
+  const config = { ...loadConfig({ DATABASE_URL: url, CLIENT_DIR: options.clientDir ?? '', ...options.env }), ...options.config };
   const app = await buildApp({ config, db, now: () => clock.now, logTo: { write: (l) => void logs.push(l) } });
   cleanups.push(() => app.close());
 

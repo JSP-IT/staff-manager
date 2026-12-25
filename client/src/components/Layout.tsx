@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router';
-import { CalendarDays, ClipboardCheck, ContactRound, History, House, KeyRound, LogOut, Menu, Network, Settings, X } from 'lucide-react';
+import { ArrowLeft, CalendarDays, ClipboardCheck, ContactRound, History, House, KeyRound, LogOut, Menu, Network, Settings, X } from 'lucide-react';
 import { useAuth } from '../auth.tsx';
 import { useI18n } from '../i18n/index.tsx';
 import { Logo } from './Logo.tsx';
+import { SuiteBanners, SuiteBarAnnouncer, SuiteBell, useSuiteBar } from './SuiteBar.tsx';
 import { Notice } from './ui.tsx';
 
 export function LanguageSwitch() {
@@ -20,13 +21,23 @@ export function LanguageSwitch() {
   );
 }
 
-export function Layout({ children }: { children: ReactNode }) {
+function IsolatedBadge() {
   const { t } = useI18n();
+  return (
+    <span className="badge badge--isolated" title={t('settings.isolated')}>
+      {t('app.isolated')}
+    </span>
+  );
+}
+
+export function Layout({ children }: { children: ReactNode }) {
+  const { t, locale } = useI18n();
   const { user, isAdmin, signOut, status } = useAuth();
   const [open, setOpen] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
   const location = useLocation();
   const menuButton = useRef<HTMLButtonElement>(null);
+  const suite = useSuiteBar(Boolean(status?.suiteBar), locale);
 
   // Close the mobile menu on navigation.
   useEffect(() => setOpen(false), [location.pathname]);
@@ -78,6 +89,8 @@ export function Layout({ children }: { children: ReactNode }) {
         <span className="topbar__brand">
           <Logo size={26} /> {t('app.name')}
         </span>
+        {status?.isolated && <IsolatedBadge />}
+        {suite.bar && <SuiteBell bar={suite.bar} className="topbar__bell" />}
       </header>
       <aside id="sidebar" className="sidebar">
         <div className="sidebar__brand">
@@ -85,8 +98,17 @@ export function Layout({ children }: { children: ReactNode }) {
           <div>
             <div className="sidebar__name">{t('app.name')}</div>
             {status?.organizationName && <div className="sidebar__org">{status.organizationName}</div>}
+            {status?.isolated && <IsolatedBadge />}
           </div>
         </div>
+        {status?.suiteUrl && (
+          <div className="sidebar__suite-row">
+            <a className="sidebar__suite" href={status.suiteUrl} aria-label={t('nav.suiteLabel')}>
+              <ArrowLeft size={16} aria-hidden="true" /> {t('nav.suite')}
+            </a>
+            {suite.bar && <SuiteBell bar={suite.bar} className="sidebar__bell" />}
+          </div>
+        )}
         <nav aria-label={t('nav.main')}>
           <ul className="nav">
             {links.map((l) => (
@@ -124,9 +146,11 @@ export function Layout({ children }: { children: ReactNode }) {
       </aside>
       <div className="scrim" aria-hidden="true" onClick={() => setOpen(false)} />
       <main id="main" className="main" tabIndex={-1}>
+        <SuiteBanners messages={suite.messages} onDismiss={suite.dismiss} />
         {signOutFailed && <Notice kind="error">{t('nav.signOutFailed')}</Notice>}
         {children}
       </main>
+      <SuiteBarAnnouncer text={suite.announcement} />
     </div>
   );
 }

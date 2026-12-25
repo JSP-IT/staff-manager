@@ -21,7 +21,33 @@ export interface Config {
   /** Language of the fictitious company that is added to an empty database, or null for none. */
   sampleData: 'fi' | 'en' | null;
   logLevel: string;
+  /** The address that people use, without a slash at the end. */
+  publicUrl: string | null;
+  /** Single sign-on, or null when it is off. */
+  oidc: OidcConfig | null;
+  /** Whether people can sign in with a password. */
+  localLogin: boolean;
+  /** Address of the JSP-IT Business Suite dashboard, and the one for calls from this server. */
+  suiteUrl: string | null;
+  suiteInternalUrl: string | null;
+  /** No outbound connections at all. */
+  isolated: boolean;
+  /** Names of the settings that isolated mode turns off. */
+  ignoredSettings: string[];
 }
+
+export interface OidcConfig {
+  issuer: string;
+  clientId: string;
+  clientSecret: string;
+  /** Name on the sign-in button. */
+  providerName: string | null;
+  redirectUri: string;
+  postLogoutRedirectUri: string;
+}
+
+/** Name of the application in JSP-IT Business Suite, and its client id unless another one is set. */
+export const APP_ID = 'staff-manager';
 
 function bool(name: string, value: string | undefined, fallback: boolean): boolean {
   if (value === undefined || value === '') return fallback;
@@ -75,6 +101,62 @@ function timeZone(value: string | undefined): string {
   return zone;
 }
 
+/** An http(s) address without a slash at the end, or null when it is not set. */
+function address(env: NodeJS.ProcessEnv, name: string): string | null {
+  const value = env[name]?.trim().replace(/\/+$/, '');
+  if (!value) return null;
+  const url = URL.canParse(value) ? new URL(value) : null;
+  if (!url || !['http:', 'https:'].includes(url.protocol)) throw new Error(`${name} must be an address that starts with https:// or http://`);
+  if (url.search || url.hash || url.username || url.password) throw new Error(`${name} must not have a user name, a query or a fragment`);
+  return value;
+}
+
+/** Settings that would open a connection to another server. */
+const OUTBOUND = [
+  'OIDC_ISSUER',
+  'OIDC_CLIENT_ID',
+  'OIDC_CLIENT_SECRET',
+  'OIDC_CLIENT_SECRET_FILE',
+  'OIDC_PROVIDER_NAME',
+  'SUITE_URL',
+  'SUITE_INTERNAL_URL',
+];
+
+type Connections = Pick<Config, 'publicUrl' | 'oidc' | 'localLogin' | 'suiteUrl' | 'suiteInternalUrl' | 'isolated' | 'ignoredSettings'>;
+
+/** Single sign-on and the suite, as the integration contract of JSP-IT Business Suite describes them. */
+function connections(env: NodeJS.ProcessEnv): Connections {
+  const isolated = bool('ISOLATED_MODE', env.ISOLATED_MODE, false);
+  const localLogin = bool('AUTH_LOCAL_LOGIN', env.AUTH_LOCAL_LOGIN, true);
+  if (isolated) {
+    const ignoredSettings = [...OUTBOUND.filter((name) => env[name]?.trim()), ...(localLogin ? [] : ['AUTH_LOCAL_LOGIN'])];
+    return { publicUrl: null, oidc: null, localLogin: true, suiteUrl: null, suiteInternalUrl: null, isolated, ignoredSettings };
+  }
+  const publicUrl = address(env, 'PUBLIC_URL');
+  const issuer = address(env, 'OIDC_ISSUER');
+  const suiteUrl = address(env, 'SUITE_URL');
+  if (issuer && !publicUrl) throw new Error('PUBLIC_URL is required with OIDC_ISSUER');
+  if (!issuer && !localLogin) throw new Error('AUTH_LOCAL_LOGIN=false needs single sign-on: set OIDC_ISSUER');
+  return {
+    publicUrl,
+    oidc: issuer
+      ? {
+          issuer,
+          clientId: env.OIDC_CLIENT_ID?.trim() || APP_ID,
+          clientSecret: secret(env, 'OIDC_CLIENT_SECRET'),
+          providerName: env.OIDC_PROVIDER_NAME?.trim() || null,
+          redirectUri: `${publicUrl}/auth/oidc/callback`,
+          postLogoutRedirectUri: `${publicUrl}/`,
+        }
+      : null,
+    localLogin,
+    suiteUrl,
+    suiteInternalUrl: address(env, 'SUITE_INTERNAL_URL') ?? suiteUrl,
+    isolated,
+    ignoredSettings: [],
+  };
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const production = env.NODE_ENV === 'production';
   return {
@@ -89,5 +171,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     timeZone: timeZone(env.TIME_ZONE),
     sampleData: sampleData(env.SAMPLE_DATA),
     logLevel: env.LOG_LEVEL || 'info',
+    ...connections(env),
   };
 }

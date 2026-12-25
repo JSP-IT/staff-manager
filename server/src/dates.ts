@@ -34,3 +34,38 @@ export function todayIn(timeZone: string, at: Date): string {
   const part = (type: string) => parts.find((p) => p.type === type)!.value;
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
+
+/** How far ahead of UTC the clocks of a time zone are at an instant, in whole seconds. */
+function offsetSeconds(timeZone: string, at: Date): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    second: 'numeric',
+  }).formatToParts(at);
+  const part = (type: string) => Number(parts.find((p) => p.type === type)!.value);
+  const local = Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute'), part('second'));
+  return local / 1000 - Math.floor(at.getTime() / 1000);
+}
+
+/** The first instant of a calendar date in a time zone. Where the clocks skip midnight, the day begins later. */
+export function startOfDay(date: string, timeZone: string): Date {
+  const midnight = Date.parse(`${date}T00:00:00Z`);
+  // The offsets a day before and after cover a change of the clocks on the day itself.
+  const starts = [-1, 1].map((day) => new Date(midnight - offsetSeconds(timeZone, new Date(midnight + day * 86_400_000)) * 1000));
+  starts.sort((a, b) => a.getTime() - b.getTime());
+  return starts.find((s) => todayIn(timeZone, s) === date) ?? starts[1]!;
+}
+
+/** RFC 3339 with the offset of the time zone, to the second: 2026-12-07T10:00:00+02:00. */
+export function rfc3339(at: Date, timeZone: string): string {
+  const offset = offsetSeconds(timeZone, at);
+  const local = new Date(at.getTime() + offset * 1000).toISOString().slice(0, 19);
+  const minutes = Math.round(Math.abs(offset) / 60);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${local}${offset < 0 ? '-' : '+'}${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`;
+}

@@ -1,0 +1,127 @@
+# Suite interfaces
+
+JSP-StaffManager offers the endpoints of the JSP-IT Business Suite integration contract, version 1, under `/api/suite/`.
+They exist only when [single sign-on](../README.md#single-sign-on) is on and answer 404 otherwise, also in
+[isolated mode](../README.md#isolated-mode).
+
+## Requests
+
+- **Authentication:** `Authorization: Bearer <access token>`, an access token of the single sign-on provider. The
+  issuer, the signature, the lifetime and the audience (the app's client id) are checked. The role comes from the
+  token, and a person without an account gets one, as at the first sign-in.
+- **Language:** `Accept-Language` with `fi` or `en`.
+- **Caching:** every answer has `Cache-Control: no-store`.
+
+| Endpoint | Role | Purpose |
+| --- | --- | --- |
+| `GET /api/suite/summary` | any | Numbers for the dashboard |
+| `GET /api/suite/feed` | any | The person's day |
+| `GET /api/suite/agenda` | any | The person's days in a period |
+| `GET /api/suite/notifications` | any | What needs the person's attention |
+| `GET /api/suite/demo` | any | Whether there is example data |
+| `POST /api/suite/demo`, `DELETE /api/suite/demo` | admin | Adds or removes example data |
+| `GET /api/suite/export` | admin | Everything the organisation has in the app |
+| `GET /api/suite/import`, `POST /api/suite/import` | admin | Whether an import is possible; the import |
+
+**The type of an absence, its note and the reason of a decision are only in the export.** The dashboard and the calendars
+that it feeds tell just who is away and when.
+
+## Errors
+
+An error is `{"error": "...", "message": "..."}`:
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 400 | `validation` | A parameter is not valid. |
+| 401 | `unauthorized`, `invalid_token` | The token is missing or not valid. |
+| 403 | `forbidden` | No role in this app, a closed account, or the endpoint needs an administrator. |
+| 413 | `too_large` | The import is larger than 64 MB. |
+| 429 | `rate_limited` | More than 1,200 requests a minute from one address. |
+| 503 | `unavailable` | The keys of the single sign-on provider cannot be read. |
+
+## Summary
+
+```json
+{
+  "contract": 1,
+  "app": "staff-manager",
+  "items": [
+    { "id": "absences_to_decide", "label": "Absences to approve", "value": 2, "tone": "warning", "url": "https://people.example.com/approvals" },
+    { "id": "own_requests", "label": "Own requests waiting", "value": 0, "tone": "neutral", "url": "https://people.example.com/absences" },
+    { "id": "away_today", "label": "Away today", "value": 1, "tone": "neutral", "url": "https://people.example.com/absences" }
+  ]
+}
+```
+
+- `absences_to_decide`: only for supervisors and administrators, the requests that they may decide on.
+- `own_requests`: only for people whose account is linked to a person in the directory.
+- `away_today`: of the people in the calendar of the app, which are the own team and reports, or everyone for an
+  administrator.
+
+## Feed and agenda
+
+`GET /api/suite/feed?date=2027-02-10&tz=Europe/Helsinki`. Both parameters are optional: today, and the time zone of the
+app. `GET /api/suite/agenda?from=2027-02-01&to=2027-02-28&tz=Europe/Helsinki` needs a period of at most 92 days.
+
+| Item | `kind` | `id` |
+| --- | --- | --- |
+| An approved absence of the person or of their report, one for each day | `agenda` | `absence:12:2027-02-10` |
+| The last day of an employment without a new one after it, for the supervisor and administrators | `agenda` | `employment_end:5` |
+| A decision of someone else on the person's own absence | `activity` | `decision:12` |
+| An open request that the person may decide on | `activity` | `request:13` |
+
+The agenda has only the first two. The feed has at most 50 items, and the agenda 500.
+
+## Notifications
+
+`GET /api/suite/notifications?since=2027-01-11T00:00:00Z`. `since` is an RFC 3339 time; without it, the last 30 days.
+At most 100 items, the newest first.
+
+| Kind | `id` | `time` |
+| --- | --- | --- |
+| `absence_decided` | `decision:12` | When it was approved, refused or cancelled |
+| `absence_to_decide` (supervisors and administrators) | `request:13` | When it was asked for |
+| `employment_ending` (supervisors and administrators) | `employment_end:5` | 30 days before the end, or when the end date was set after that |
+
+A notification disappears when it no longer applies. A new decision on the same absence has the same `id` and a later
+`time`.
+
+## Example data
+
+`POST /api/suite/demo?tz=Europe/Helsinki` adds a team of three invented people with employments and absences, in the
+language of the request, and replaces an earlier set. `DELETE` removes it. Only marked rows are removed: a real person
+who was put into the example team stays, without the team. The invented people have no accounts, and their addresses end
+with `demo.invalid`.
+
+## Export and import
+
+`GET /api/suite/export` answers a document of the format `staff-manager-suite-export`, version 1:
+
+| Part | Contents |
+| --- | --- |
+| `users` | `ref`, `email`, `name`, `active` and `prefs` (`locale`) |
+| `data.settings` | `organizationName` and `retention`, the years that data is kept |
+| `data.teams`, `data.absenceTypes` | As in the app |
+| `data.employees` | With `user` (a `ref`), `teamId` and `supervisorId`, also archived people |
+| `data.employments`, `data.absences`, `data.balanceEntries` | With `employeeId`; `decidedBy` and `createdBy` are a `ref` |
+| `data.audit` | The audit log, except the exports, imports and example data of this installation |
+
+Passwords, sessions, single sign-on subjects, roles and example data are never in it. **The document contains the personal
+data of everyone:** keep it encrypted and delete it when it is no longer needed. Every export and import is in the audit
+log.
+
+`POST /api/suite/import` takes `{"contract": 1, "exportId": "...", "document": {...}, "urlRewrites": [...]}` into an app
+without teams and people. Example data does not count and is removed. The settings and the types of absence are replaced.
+Nothing is written if anything is wrong.
+
+- People are matched by email address. New ones get the role *Employee* and no password; their role comes at the first
+  sign-in.
+- Records keep their ids. Accounts do not, and the audit log is changed to match. An id that only the audit log still
+  has is not given to a new record.
+- `urlRewrites` are accepted and not used, because no address of another app is stored.
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 400 | `unsupported_format` | Another format, or a newer version. |
+| 400 | `invalid_document` | `detail` tells what is wrong, in English and without the value. |
+| 409 | `not_empty` | `blocking` has the number of records of each kind. |

@@ -5,7 +5,7 @@ Each person sees only what they need. In Finnish and English, with PostgreSQL. N
 
 By JSP-IT Solutions.
 
-> **Status:** under development, and not released yet. Single sign-on and JSP-IT Business Suite come next.
+> **Status:** under development, and not released yet.
 
 ![The people of a fictitious company with their teams and supervisors](docs/screenshots/people.png)
 
@@ -24,6 +24,8 @@ By JSP-IT Solutions.
 - **Export** of everything stored about a person, and of people and approved absences as CSV.
 - **Retention:** old data is deleted by itself after the time you set. Nothing is deleted before that.
 - **Audit log** of who changed what and when. It cannot be edited, and it does not repeat the values.
+- **Single sign-on** with OpenID Connect, and interfaces for JSP-IT Business Suite. Both are optional.
+- **Isolated mode** without any outbound connections.
 - Works on phones, and follows the device's light or dark theme.
 
 | | |
@@ -147,13 +149,71 @@ with the path of a file that has it, `HOST`, `CLIENT_DIR`, `SESSION_IDLE_MINUTES
 
 Serve the application over HTTPS through a reverse proxy when it is used over a network.
 
+## Single sign-on
+
+People can sign in through an OpenID Connect provider, such as Keycloak, with the authorization code flow and PKCE.
+Passwords keep working next to it unless they are turned off.
+
+| Variable | Meaning |
+| --- | --- |
+| `OIDC_ISSUER` | The issuer, such as `https://auth.example.com/realms/example`. Turns single sign-on on. |
+| `OIDC_CLIENT_ID` | The client id, by default `staff-manager`. |
+| `OIDC_CLIENT_SECRET` | The client secret. Without Compose, `OIDC_CLIENT_SECRET_FILE` can name a file that has it. |
+| `OIDC_PROVIDER_NAME` | The name on the sign-in button. |
+| `PUBLIC_URL` | The application's own address, such as `https://people.example.com`. Required. |
+| `AUTH_LOCAL_LOGIN` | `false` turns off passwords and the first-run setup, and the sign-in page goes straight to the provider. |
+
+At the provider, make a confidential client with the redirect address `<PUBLIC_URL>/auth/oidc/callback` and the
+sign-out address `<PUBLIC_URL>/`. Give it the client roles `employee`, `supervisor` and `admin`. The ID token must have
+them in `resource_access.staff-manager.roles`.
+
+Keycloak puts the client roles only in the access token by default, and then nobody gets in. Add a mapper to the
+client's dedicated scope: type *User Client Role*, token claim name `resource_access.${client_id}.roles`, multivalued,
+and *Add to ID token* on.
+
+- A person without any of the roles does not get in. With several, the most privileged one counts.
+- The role is updated at every sign-in, and the audit log records a change.
+- An existing account is linked by its email address, only if the provider has verified the address. Others get a new
+  account, which an administrator links to the person in the directory.
+- A closed account stays closed. Archiving a person therefore also stops their single sign-on here.
+
+## JSP-IT Business Suite
+
+With single sign-on, the application can be a part of
+[JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite). The dashboard then shows the absences to approve,
+who is away, decisions on the person's own absences, and employments that are about to end. It never gets the type of an
+absence, the notes or the reasons. An administrator of the suite can also add example data and move everything to another
+installation. [docs/api.md](docs/api.md) describes the interfaces.
+
+| Variable | Meaning |
+| --- | --- |
+| `SUITE_URL` | The dashboard's address. Adds a link to it, the bell and the administrators' messages. |
+| `SUITE_INTERNAL_URL` | The dashboard's address for calls from the server, when it is another one. |
+
+## Isolated mode
+
+`ISOLATED_MODE=true` stops every outbound connection of the application, whatever the other settings say. People sign in
+with passwords, the suite features are off, and administrators see a badge and a notice. The settings that are ignored
+are listed by name in the log at start. The connection to the database is not affected.
+
+If no administrator has a password, because everyone has used single sign-on, the first-run setup page opens again and
+makes one. As there is data already, it asks for a code, which the server writes to its log at every start:
+
+```bash
+docker compose logs app | grep code
+```
+
+The application always runs on a server and is used with a browser. A command-line tool would save no step, so there is
+none.
+
 ## Privacy
 
 Employee records are personal data, and the organisation that uses the application is responsible for them.
 
 - **Left out on purpose:** identity numbers, home addresses, bank details, pay and health. Do not write such things in
   other fields either.
-- **No outbound connections.** The data stays in your PostgreSQL.
+- **No outbound connections**, except to the provider of single sign-on and to the dashboard of JSP-IT Business Suite, if
+  you set them. The data stays in your PostgreSQL. [Isolated mode](#isolated-mode) makes sure of it.
 - **Logs** have no names, addresses, searches or passwords. The audit log keeps numbers and field names, not values.
 - **Everything about a person as a file:** people download their own from their page, and administrators anyone's. It is
   JSON, with the details, account, employments, absences, balances and the events of the audit log.
