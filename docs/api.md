@@ -93,6 +93,10 @@ language of the request, and replaces an earlier set. `DELETE` removes it. Only 
 who was put into the example team stays, without the team. The invented people have no accounts, and their addresses end
 with `demo.invalid`.
 
+The team is under the first real supervisor, who then has a request to decide: a person with an account of the role
+supervisor. Without one the invented team lead is the supervisor, and administrators decide. After adding a supervisor, add
+the example data again.
+
 ## Export and import
 
 `GET /api/suite/export` answers a document of the format `staff-manager-suite-export`, version 1:

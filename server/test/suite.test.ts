@@ -243,6 +243,24 @@ describe('example data', () => {
     expect((await w.db.query("SELECT action FROM audit_log WHERE action LIKE 'suite.%' ORDER BY id")).rows.map((r) => r.action)).toEqual(['suite.demo_add', 'suite.demo_add', 'suite.demo_remove']);
   });
 
+  it('puts the team under a real supervisor, who has a request to decide', async () => {
+    const w = await ssoWorld(provider.get());
+    const [closed, boss, other] = [await w.person('Closed', 'supervisor'), await w.person('Boss', 'supervisor'), await w.person('Other', 'supervisor')];
+    await w.db.query("UPDATE users SET disabled = true WHERE name = 'Closed'");
+    const admin = await suite(w, provider.get(), claims('admin', 'admin'));
+    await admin('POST', '/demo');
+    const { rows } = await w.db.query<{ supervisor_id: number }>('SELECT supervisor_id FROM employees WHERE demo');
+    expect(rows.map((e) => e.supervisor_id)).toEqual([boss.id, boss.id, boss.id]);
+    expect(closed.id).toBeLessThan(boss.id);
+
+    const [request] = (await boss.api('GET', '/api/absences/pending')).body;
+    expect(request).toMatchObject({ employeeName: 'Kerttu Esimerkki', actions: ['decide'] });
+    expect((await other.api('GET', '/api/absences/pending')).body).toEqual([]);
+    await admin('DELETE', '/demo');
+    expect((await boss.api('GET', '/api/absences/pending')).body).toEqual([]);
+    expect((await w.db.query('SELECT 1 FROM employees')).rows).toHaveLength(3);
+  });
+
   it('works when the organisation has no types of absence in use', async () => {
     const w = await ssoWorld(provider.get());
     await w.db.query('UPDATE absence_types SET active = false');
