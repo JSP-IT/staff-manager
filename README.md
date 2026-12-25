@@ -1,5 +1,15 @@
 # JSP-StaffManager
 
+[![CI](https://github.com/JSP-IT/staff-manager/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JSP-IT/staff-manager/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/JSP-IT/staff-manager)](https://github.com/JSP-IT/staff-manager/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Node.js 24](https://img.shields.io/badge/Node.js-24-5fa04e)
+![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6)
+![React 19](https://img.shields.io/badge/React-19-149eca)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169e1)
+
+> **Part of [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite)** from its version 0.16.0: JSP-IT business apps as one self-hosted suite, with single sign-on, a shared dashboard and one Docker Compose setup. JSP-StaffManager also works on its own, as described below.
+
 A self-hosted application for a company's people: a directory, employments, teams, and absences with their approval.
 Each person sees only what they need. In Finnish and English, with PostgreSQL. No paid services, external APIs or telemetry.
 
