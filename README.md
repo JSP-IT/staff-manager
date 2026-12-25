@@ -5,8 +5,6 @@ Each person sees only what they need. In Finnish and English, with PostgreSQL. N
 
 By JSP-IT Solutions.
 
-> **Status:** under development, and not released yet.
-
 ![The people of a fictitious company with their teams and supervisors](docs/screenshots/people.png)
 
 ## Features
@@ -79,6 +77,28 @@ that right away. Then:
 To try the application with an invented company, set `SAMPLE_DATA=en` (or `fi` for Finnish) in `.env` before the first start. Sign in as
 `aino@example.com` (administrator), `eero@example.com` (supervisor) or `sofia@example.com` (employee) with the password
 `sample-password`. The password is public, so never use the sample data for real work.
+
+### Ready-made image
+
+Each [release](https://github.com/JSP-IT/staff-manager/releases) has an image for `linux/amd64` and `linux/arm64`:
+`ghcr.io/jsp-it/staff-manager:<version>`, for example `0.1.0`, or `0.1` for the latest 0.1 release. To use it instead of
+building one:
+
+```bash
+docker pull ghcr.io/jsp-it/staff-manager:0.1
+docker tag ghcr.io/jsp-it/staff-manager:0.1 jsp-staffmanager
+docker compose up -d --no-build
+```
+
+### Without Docker
+
+The release also has a package for Node.js 24 or newer and your own PostgreSQL 18. Check the download against
+`SHA256SUMS`, unpack it and run in its folder:
+
+```bash
+npm ci --omit=dev --workspace=server
+DATABASE_URL=postgres://user:password@localhost:5432/staffmanager COOKIE_SECURE=false CLIENT_DIR="$PWD/client/dist" node server/dist/index.js
+```
 
 ## Who sees what
 

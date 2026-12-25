@@ -6,6 +6,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-25
+
+First release.
+
 ### Added
 
 - Employee directory with teams and supervisors, and employments with dates, type and weekly hours.
@@ -23,4 +27,5 @@ All notable changes to this project are documented in this file. The format is b
 - Isolated mode without any outbound connections.
 - Finnish and English, light and dark theme, a Docker image, Compose with PostgreSQL, and sample data.
 
-[Unreleased]: https://github.com/JSP-IT/staff-manager/commits/main
+[Unreleased]: https://github.com/JSP-IT/staff-manager/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/JSP-IT/staff-manager/releases/tag/v0.1.0
