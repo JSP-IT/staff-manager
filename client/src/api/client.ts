@@ -68,6 +68,9 @@ export const api = {
   delete: (path: string) => request<void>('DELETE', path),
 };
 
+/** Leaves the application for another address. An object, so that the tests can see where. */
+export const browser = { go: (url: string) => window.location.assign(url) };
+
 /** Builds a query string, skipping empty values. */
 export function qs(params: Record<string, string | number | boolean | undefined | null>): string {
   const p = new URLSearchParams();

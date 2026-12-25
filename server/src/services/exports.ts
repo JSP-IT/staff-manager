@@ -34,7 +34,7 @@ export class ExportService {
       if (!exportsPerson(relationTo(viewer, employee))) throw forbidden();
       const all = async (sql: string, values: unknown[] = [id]) => (await tx.query(sql, values)).rows;
       const [times] = await all('SELECT created_at AS "createdAt", updated_at AS "updatedAt" FROM employees WHERE id = $1');
-      const [account] = await all('SELECT email, name, role, locale AS language, disabled AS closed, created_at AS "createdAt", updated_at AS "updatedAt" FROM users WHERE id = $1', [
+      const [account] = await all('SELECT email, name, role, locale AS language, disabled AS closed, oidc_subject AS "singleSignOnId", created_at AS "createdAt", updated_at AS "updatedAt" FROM users WHERE id = $1', [
         employee.userId,
       ]);
       const content = {

@@ -10,6 +10,7 @@ The packages that the application uses directly:
 | fastify, @fastify/static, @fastify/rate-limit | HTTP server | MIT |
 | pg | PostgreSQL driver | MIT |
 | zod | Checking of input | MIT |
+| openid-client, jose | Single sign-on and checking of tokens | MIT |
 | react, react-dom, react-router | User interface | MIT |
 | lucide-react | Icons | ISC |
 

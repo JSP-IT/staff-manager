@@ -9,6 +9,13 @@ description and, if possible, steps to reproduce. Do not include real employee i
 - **Authentication:** everything except sign-in, first-run setup and the health check needs an account. Passwords are
   hashed with scrypt and have at least 10 characters. Ten failed sign-ins from an address or for an account stop further
   attempts for 15 minutes. An answer does not tell whether an account exists.
+- **Single sign-on:** the authorization code flow with PKCE, state and nonce, bound to the browser that began it. The
+  signature, issuer, audience and lifetime of every token are checked. An account is linked by an email address only when
+  the provider has verified it. The person's tokens are encrypted in the database with a key that only their session
+  cookie gives, and the browser never gets them.
+- **Interfaces of the suite:** they take only an access token meant for this application, never a session cookie, and
+  the same permissions apply as on the pages.
+- **Outbound connections** go through one function, and the linter refuses others. Isolated mode closes it.
 - **Sessions:** a random token in an `HttpOnly`, `SameSite=Strict` cookie. The database has only its hash. A changed
   password or a closed account ends the sessions.
 - **Authorization:** all permissions are in `server/src/policy.ts`, and the server checks them for every request from the
@@ -32,7 +39,9 @@ An administrator of the database itself can read and change everything, the audi
 
 ## Operating it
 
-- Create the administrator's account right after the first start: until then, anyone who reaches the page can.
+- Create the administrator's account right after the first start: until then, anyone who reaches the page can. Later the
+  page opens only when no administrator can sign in, and then it needs a code from the server log.
+- The document of the suite's export has everyone's personal data. Keep it encrypted, and delete it after use.
 - Serve it over HTTPS with `COOKIE_SECURE=true`. Set `TRUST_PROXY=true` only behind a proxy.
 - Keep `.env`, the data volume and the backups private, and encrypt the backups.
 - Never use the sample data for real work: its password is public.

@@ -53,6 +53,18 @@ const EXPECTED: Record<string, Access> = {
   'GET /api/retention': 'admin',
   'POST /api/retention/preview': 'admin',
   'PUT /api/retention': 'admin',
+  'GET /api/suite-bar': 'employee',
+  'POST /api/suite-bar/messages/:id/dismiss': 'employee',
+  'GET /api/suite/summary': 'suite',
+  'GET /api/suite/feed': 'suite',
+  'GET /api/suite/agenda': 'suite',
+  'GET /api/suite/notifications': 'suite',
+  'GET /api/suite/demo': 'suite',
+  'POST /api/suite/demo': 'suiteAdmin',
+  'DELETE /api/suite/demo': 'suiteAdmin',
+  'GET /api/suite/export': 'suiteAdmin',
+  'GET /api/suite/import': 'suiteAdmin',
+  'POST /api/suite/import': 'suiteAdmin',
 };
 const LEVELS = ['employee', 'supervisor', 'admin'] as const;
 
@@ -74,7 +86,9 @@ describe('route access', () => {
     const [method = '', url = ''] = route.split(' ');
     return client(method, url.replace(':id', '999999'), ['POST', 'PUT', 'PATCH'].includes(method) ? {} : undefined);
   };
-  const guarded = Object.entries(EXPECTED).filter(([, level]) => level !== 'public');
+  // The routes of the suite take a token instead of a session. suite.test.ts has the same checks for them.
+  const suite = Object.keys(EXPECTED).filter((route) => EXPECTED[route]!.startsWith('suite'));
+  const guarded = Object.entries(EXPECTED).filter(([route, level]) => level !== 'public' && !suite.includes(route));
 
   it.each(guarded)('%s refuses a request without a session', async (route) => {
     expect((await send(w.anonymous, route)).status).toBe(401);
@@ -85,14 +99,19 @@ describe('route access', () => {
     async (route, role, allowed) => {
       const { status } = await send(clients[role], route);
       expect(status === 403).toBe(!allowed);
-      expect([200, 400, 403, 404]).toContain(status);
+      expect([200, 204, 400, 403, 404]).toContain(status);
     },
   );
 
-  it.each(Object.keys(EXPECTED).filter((r) => !r.startsWith('GET')))('%s refuses a request that another site could send', async (route) => {
+  it.each(Object.keys(EXPECTED).filter((r) => !r.startsWith('GET') && !suite.includes(r)))('%s refuses a request that another site could send', async (route) => {
     const [method = '', url = ''] = route.split(' ');
     const res = await clients.admin(method, url.replace(':id', '1'), {}, { 'x-requested-with': '' });
     expect(res.body).toMatchObject({ error: 'csrf' });
+  });
+
+  it.each(suite)('%s does not exist without single sign-on, not even for an administrator', async (route) => {
+    const [method = '', url = ''] = route.split(' ');
+    expect((await clients.admin(method, url)).status).toBe(404);
   });
 
   it('answers 404 to an unknown API path', async () => {
@@ -101,7 +120,7 @@ describe('route access', () => {
 
   it('does not accept a route without an access level', () => {
     const app = Fastify();
-    enforceAccess(app);
+    enforceAccess(app, () => Promise.reject(new Error('not used')));
     expect(() => app.get('/api/forgotten', () => 'data')).toThrow('no access level');
   });
 });

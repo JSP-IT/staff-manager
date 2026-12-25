@@ -15,6 +15,37 @@ export interface AuthStatus {
   setupRequired: boolean;
   user: User | null;
   organizationName?: string;
+  /** Making a new administrator needs the code from the server log. */
+  setupCode?: boolean;
+  /** Whether people can sign in with a password. */
+  localLogin: boolean;
+  /** Single sign-on, or null when it is off. */
+  sso: { providerName: string | null } | null;
+  /** The page goes to single sign-on by itself. */
+  ssoAuto?: boolean;
+  signedOut?: boolean;
+  /** Address of the JSP-IT Business Suite dashboard. */
+  suiteUrl: string | null;
+  suiteBar?: boolean;
+  /** Whether the person can change a password here. */
+  hasPassword?: boolean;
+  /** No outbound connections. Only administrators are told. */
+  isolated?: boolean;
+}
+
+export interface SuiteBarMessage {
+  id: number;
+  severity: 'info' | 'warning';
+  text: string;
+  link: string | null;
+}
+
+export interface SuiteBarState {
+  unread: number;
+  unreadText: string;
+  complete: boolean;
+  panelUrl: string;
+  messages: SuiteBarMessage[];
 }
 
 export type EmployeeField = 'name' | 'employeeNumber' | 'jobTitle' | 'workEmail' | 'workPhone' | 'teamId' | 'supervisorId' | 'userId';
@@ -64,6 +95,8 @@ export interface Account {
   name: string;
   role: Role;
   disabled: boolean;
+  hasPassword: boolean;
+  singleSignOn: boolean;
   employeeId: number | null;
 }
 

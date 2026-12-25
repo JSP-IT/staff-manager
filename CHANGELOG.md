@@ -17,6 +17,10 @@ All notable changes to this project are documented in this file. The format is b
 - Everything stored about a person as a JSON file, and people and approved absences as CSV files.
 - Settings for how many years archived people, absences and the audit log are kept. Without them nothing is deleted.
 - Accounts with passwords, and an audit log that cannot be edited.
+- Single sign-on with OpenID Connect, next to passwords or in place of them.
+- Interfaces for JSP-IT Business Suite: numbers, the day, agenda, notifications, example data, export and import, and the
+  bell and messages of the dashboard.
+- Isolated mode without any outbound connections.
 - Finnish and English, light and dark theme, a Docker image, Compose with PostgreSQL, and sample data.
 
 [Unreleased]: https://github.com/JSP-IT/staff-manager/commits/main

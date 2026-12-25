@@ -1,28 +1,37 @@
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import pg from 'pg';
 import { ZodError } from 'zod';
+import { OidcClient, PendingLogins } from './auth/oidc.ts';
 import { AttemptLimiter } from './auth/rate-limit.ts';
 import { resolveSession, SESSION_COOKIE } from './auth/sessions.ts';
 import type { Config } from './config.ts';
 import { todayIn } from './dates.ts';
 import type { Db } from './db/database.ts';
 import { HttpError } from './errors.ts';
-import { access, CSRF_HEADER, CSRF_VALUE, enforceAccess, parseCookies, type AppContext, type RouteAccess } from './http.ts';
+import { access, CSRF_HEADER, CSRF_VALUE, enforceAccess, isForSuite, parseCookies, type AppContext, type RouteAccess } from './http.ts';
+import { outboundFetch } from './outbound.ts';
 import { registerAbsenceRoutes } from './routes/absences.ts';
 import { registerAdminRoutes } from './routes/admin.ts';
 import { registerAuthRoutes } from './routes/auth.ts';
 import { registerDataRoutes } from './routes/exports.ts';
 import { registerEmployeeRoutes } from './routes/employees.ts';
+import { registerSsoRoutes } from './routes/sso.ts';
+import { registerSuiteBarRoutes, registerSuiteRoutes } from './routes/suite.ts';
 import { registerTeamRoutes } from './routes/teams.ts';
+import { suitePerson } from './suite/access.ts';
+import { SuiteBar } from './suite/bar.ts';
+import { SuiteCalls } from './suite/calls.ts';
 
 declare module 'fastify' {
   interface FastifyInstance {
     /** Every API route with its access level. The tests go through them all. */
     apiRoutes: RouteAccess[];
+    setupCode: string;
   }
 }
 
@@ -60,12 +69,19 @@ export function loggableError(err: unknown): object {
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const { config, db } = deps;
   const now = deps.now ?? (() => new Date());
+  const fetch = outboundFetch(config.isolated);
+  const oidc = config.oidc && new OidcClient(config.oidc, fetch);
+  const { suiteUrl, suiteInternalUrl } = config;
   const ctx: AppContext = {
     config,
     db,
     now,
     today: () => todayIn(config.timeZone, now()),
     loginLimiter: new AttemptLimiter(10, 15 * 60_000),
+    oidc,
+    pendingLogins: new PendingLogins(() => now().getTime()),
+    suiteBar: oidc && suiteUrl && suiteInternalUrl ? new SuiteBar({ calls: new SuiteCalls({ db, oidc, now, fetch }), url: suiteInternalUrl, suiteUrl, now }) : null,
+    setupCode: randomBytes(12).toString('base64url'),
   };
 
   const app = Fastify({
@@ -93,7 +109,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   app.addHook('onRequest', async (req) => {
-    if (!req.url.startsWith('/api/') || ['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return;
+    // A request of the suite has a token instead of a cookie, and another site cannot make a browser send that.
+    if (!req.url.startsWith('/api/') || ['GET', 'HEAD', 'OPTIONS'].includes(req.method) || isForSuite(req)) return;
     if (req.headers[CSRF_HEADER] !== CSRF_VALUE) throw new HttpError(403, 'Missing or invalid request header', 'csrf');
   });
 
@@ -107,6 +124,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     }
     if (err instanceof HttpError) return reply.status(err.statusCode).send({ error: err.code, message: err.message });
     const { statusCode, message } = err as { statusCode?: number; message?: string };
+    if (statusCode === 413) return reply.status(413).send({ error: 'too_large', message: 'The request is too large' });
     if (statusCode && statusCode >= 400 && statusCode < 500) {
       return reply.status(statusCode).send({ error: 'bad_request', message: message ?? 'Bad request' });
     }
@@ -122,13 +140,14 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   app.addHook('preParsing', async (req) => {
-    if (!req.url.startsWith('/api/')) return;
+    if (!req.url.startsWith('/api/') || isForSuite(req)) return;
     const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
     if (!token) return;
     req.user = await resolveSession(db, token, { idleMinutes: config.sessionIdleMinutes, maxHours: config.sessionMaxHours }, now());
     if (req.user) req.sessionToken = token;
   });
-  app.decorate('apiRoutes', enforceAccess(app));
+  app.decorate('setupCode', ctx.setupCode);
+  app.decorate('apiRoutes', enforceAccess(app, (req, reply) => suitePerson(ctx, req, reply)));
 
   app.get('/api/health', access('public'), async () => {
     await db.query('SELECT 1');
@@ -140,6 +159,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerTeamRoutes(app, ctx);
   registerAdminRoutes(app, ctx);
   registerDataRoutes(app, ctx);
+  registerSsoRoutes(app, ctx);
+  registerSuiteRoutes(app, ctx);
+  registerSuiteBarRoutes(app, ctx);
   app.all('/api/*', access('public'), async () => {
     throw new HttpError(404, 'Not found', 'not_found');
   });

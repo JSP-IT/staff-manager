@@ -4,17 +4,18 @@ import { useAuth } from '../auth.tsx';
 import { AbsenceTypesCard } from '../components/AbsenceTypesCard.tsx';
 import { ExportCard, RetentionCard } from '../components/DataCards.tsx';
 import { LanguageSwitch } from '../components/Layout.tsx';
-import { Card, ErrorNotice, Field, fieldErrors, Flash, PageHeader, useFlash } from '../components/ui.tsx';
+import { Card, ErrorNotice, Field, fieldErrors, Flash, Notice, PageHeader, useFlash } from '../components/ui.tsx';
 import { useI18n } from '../i18n/index.tsx';
 import { useTheme, type ThemeChoice } from '../theme.tsx';
 
 export function SettingsPage() {
   const { t } = useI18n();
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, status } = useAuth();
   const { theme, setTheme } = useTheme();
   return (
     <>
       <PageHeader title={t('settings.title')} subtitle={user && `${user.email} · ${t(`role.${user.role}`)}`} />
+      {status?.isolated && <Notice kind="info">{t('settings.isolated')}</Notice>}
       <div className="settings-grid">
         <Card title={t('settings.appearance')}>
           <div className="field">
@@ -34,7 +35,13 @@ export function SettingsPage() {
             </div>
           </div>
         </Card>
-        <PasswordCard />
+        {status?.hasPassword ? (
+          <PasswordCard />
+        ) : (
+          <Card title={t('settings.signIn')}>
+            <p className="muted">{t('settings.ssoNote')}</p>
+          </Card>
+        )}
         {isAdmin && <OrganizationCard />}
         {isAdmin && <AbsenceTypesCard />}
         {isAdmin && <ExportCard />}

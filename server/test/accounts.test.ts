@@ -9,11 +9,11 @@ const setup = { name: 'First', email: 'First@Example.com', password: PASSWORD, o
 describe('first start', () => {
   it('makes one administrator, even when several people try at the same time', async () => {
     const w = await world();
-    expect((await w.anonymous('GET', '/api/auth/status')).body).toEqual({ setupRequired: true, user: null });
+    expect((await w.anonymous('GET', '/api/auth/status')).body).toMatchObject({ setupRequired: true, user: null });
     const results = await Promise.all([1, 2, 3].map((n) => w.anonymous('POST', '/api/auth/setup', { ...setup, email: `a${n}@example.com` })));
     expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409]);
     expect((await w.db.query('SELECT role FROM users')).rows).toEqual([{ role: 'admin' }]);
-    expect((await w.anonymous('GET', '/api/auth/status')).body).toEqual({ setupRequired: false, user: null });
+    expect((await w.anonymous('GET', '/api/auth/status')).body).toMatchObject({ setupRequired: false, user: null });
   });
 
   it('signs the administrator in with a protected cookie', async () => {
@@ -103,7 +103,7 @@ describe('managing accounts', () => {
     const b = await w.person('B', 'admin');
     const giveUp = (id: number, meanwhile?: () => Promise<unknown>) =>
       w.db.transaction(async (tx) => {
-        await requireAnotherAdmin(tx, id);
+        await requireAnotherAdmin(tx, id, { oidc: null });
         await meanwhile?.();
         await tx.query("UPDATE users SET role = 'employee' WHERE id = $1", [id]);
       });

@@ -3,6 +3,7 @@ import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { connect, migrate, type Db } from './db/database.ts';
 import { todayIn } from './dates.ts';
+import { setupState } from './routes/auth.ts';
 import { addSampleData } from './sample-data.ts';
 import { applyRetention } from './services/retention.ts';
 
@@ -58,6 +59,10 @@ try {
     app.log.warn(added ? 'sample data added: its passwords are public' : 'sample data not added: the database is in use');
   }
   await deleteOldData();
+  if (config.isolated) app.log.info({ ignored: config.ignoredSettings }, 'isolated mode: no outbound connections');
+  if ((await setupState(db, config)) === 'code') {
+    app.log.warn({ code: app.setupCode }, 'no administrator can sign in: the setup page makes one with this code, which changes at every start');
+  }
   await app.listen({ host: config.host, port: config.port });
   daily = setInterval(() => void deleteOldData(), 24 * 3_600_000);
 } catch (err) {

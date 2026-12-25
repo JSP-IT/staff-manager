@@ -1,9 +1,10 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
-import { ApiError, api } from '../api/client.ts';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useLocation } from 'react-router';
+import { ApiError, api, browser } from '../api/client.ts';
 import { useAuth } from '../auth.tsx';
 import { LanguageSwitch } from '../components/Layout.tsx';
 import { Logo } from '../components/Logo.tsx';
-import { errorMessage, Field, fieldErrors, Notice } from '../components/ui.tsx';
+import { errorMessage, Field, fieldErrors, Loading, Notice } from '../components/ui.tsx';
 import { useI18n } from '../i18n/index.tsx';
 
 function AuthFrame({ title, text, children }: { title: string; text: string; children: ReactNode }) {
@@ -34,9 +35,49 @@ function AuthFrame({ title, text, children }: { title: string; text: string; chi
   );
 }
 
+/** Where single sign-on begins. It comes back to the page that the person wanted. */
+function useSsoAddress(): string {
+  const { pathname, search } = useLocation();
+  return `/auth/oidc/login?next=${encodeURIComponent(pathname + search)}`;
+}
+
+function SsoButton() {
+  const { t } = useI18n();
+  const { status } = useAuth();
+  const address = useSsoAddress();
+  const name = status?.sso?.providerName;
+  return (
+    <a href={address} className="button button--primary button--block">
+      {name ? t('auth.ssoNamed', { name }) : t('auth.sso')}
+    </a>
+  );
+}
+
 export function LoginPage() {
   const { t } = useI18n();
-  const { refresh, sessionExpired } = useAuth();
+  const { status, sessionExpired } = useAuth();
+  const address = useSsoAddress();
+  const ssoAuto = Boolean(status?.ssoAuto);
+  useEffect(() => {
+    if (ssoAuto) browser.go(address);
+  }, [ssoAuto, address]);
+
+  if (ssoAuto) return <Loading />;
+  const localLogin = status?.localLogin !== false;
+  return (
+    <AuthFrame title={t('auth.welcome')} text={localLogin ? t('auth.welcomeText') : t('auth.ssoText')}>
+      {sessionExpired && <Notice kind="warning">{t('auth.sessionExpired')}</Notice>}
+      {status?.signedOut && !sessionExpired && <Notice kind="success">{t('auth.signedOut')}</Notice>}
+      {status?.sso && <SsoButton />}
+      {status?.sso && localLogin && <p className="auth__or">{t('auth.orPassword')}</p>}
+      {localLogin && <PasswordForm />}
+    </AuthFrame>
+  );
+}
+
+function PasswordForm() {
+  const { t } = useI18n();
+  const { refresh, status } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -56,8 +97,7 @@ export function LoginPage() {
   };
 
   return (
-    <AuthFrame title={t('auth.welcome')} text={t('auth.welcomeText')}>
-      {sessionExpired && !error && <Notice kind="warning">{t('auth.sessionExpired')}</Notice>}
+    <>
       {error && <Notice kind="error">{error}</Notice>}
       <form onSubmit={submit} className="form" noValidate>
         <Field label={t('auth.email')}>
@@ -66,18 +106,19 @@ export function LoginPage() {
         <Field label={t('auth.password')}>
           {(p) => <input {...p} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}
         </Field>
-        <button type="submit" className="button button--primary button--block" disabled={busy}>
+        <button type="submit" className={`button button--block ${status?.sso ? '' : 'button--primary'}`} disabled={busy}>
           {busy ? t('auth.signingIn') : t('auth.signIn')}
         </button>
       </form>
-    </AuthFrame>
+    </>
   );
 }
 
 export function SetupPage() {
   const { t, locale } = useI18n();
-  const { refresh } = useAuth();
-  const [form, setForm] = useState({ name: '', email: '', password: '', organizationName: '' });
+  const { refresh, status } = useAuth();
+  const needsCode = Boolean(status?.setupCode);
+  const [form, setForm] = useState({ name: '', email: '', password: '', organizationName: '', code: '' });
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const errors = fieldErrors(error, t);
@@ -97,12 +138,24 @@ export function SetupPage() {
   };
 
   return (
-    <AuthFrame title={t('setup.title')} text={t('setup.text')}>
+    <AuthFrame title={t('setup.title')} text={t(needsCode ? 'setup.textAgain' : 'setup.text')}>
+      {status?.sso && (
+        <>
+          <SsoButton />
+          <p className="auth__or">{t('auth.orPassword')}</p>
+        </>
+      )}
       {error !== null && <Notice kind="error">{errorMessage(error, t)}</Notice>}
       <form onSubmit={submit} className="form" noValidate>
-        <Field label={t('settings.organizationName')} error={errors.organizationName} optional>
-          {(p) => <input {...p} autoComplete="organization" value={form.organizationName} onChange={set('organizationName')} />}
-        </Field>
+        {needsCode ? (
+          <Field label={t('setup.code')} hint={t('setup.codeHint')} error={errors.code}>
+            {(p) => <input {...p} autoComplete="off" required value={form.code} onChange={set('code')} />}
+          </Field>
+        ) : (
+          <Field label={t('settings.organizationName')} error={errors.organizationName} optional>
+            {(p) => <input {...p} autoComplete="organization" value={form.organizationName} onChange={set('organizationName')} />}
+          </Field>
+        )}
         <Field label={t('setup.name')} error={errors.name}>
           {(p) => <input {...p} autoComplete="name" required value={form.name} onChange={set('name')} />}
         </Field>

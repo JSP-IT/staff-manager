@@ -1,5 +1,6 @@
 import { audit } from '../audit.ts';
 import { deleteUserSessions } from '../auth/sessions.ts';
+import type { Config } from '../config.ts';
 import { violatedConstraint, type Queryable } from '../db/database.ts';
 import { conflict, forbidden, HttpError, notFound } from '../errors.ts';
 import type { AppContext } from '../http.ts';
@@ -153,7 +154,7 @@ export class EmployeeService {
       );
       for (const r of requests.rows) await audit(tx, now, { actorId: viewer.userId, action: 'absence.cancel', entity: 'absence', entityId: r.id });
       if (employee.userId !== null) {
-        await requireAnotherAdmin(tx, employee.userId);
+        await requireAnotherAdmin(tx, employee.userId, this.ctx.config);
         await tx.query('UPDATE users SET disabled = true, updated_at = $2 WHERE id = $1', [employee.userId, now]);
         await deleteUserSessions(tx, employee.userId);
         await audit(tx, now, { actorId: viewer.userId, action: 'user.update', entity: 'user', entityId: employee.userId, fields: ['disabled'] });
@@ -298,10 +299,15 @@ const ADMIN_LOCK = 4_215_081;
  * Refuses a change that would leave the application without an administrator who can sign in. Call it before the
  * account is locked or changed: it makes such changes wait for each other.
  */
-export async function requireAnotherAdmin(tx: Queryable, userId: number): Promise<void> {
+export async function requireAnotherAdmin(tx: Queryable, userId: number, config: Pick<Config, 'oidc'>): Promise<void> {
   await tx.query('SELECT pg_advisory_xact_lock($1)', [ADMIN_LOCK]);
-  const { rows } = await tx.query<{ id: number }>("SELECT id FROM users WHERE role = 'admin' AND NOT disabled LIMIT 2");
-  if (rows.length === 1 && rows[0]!.id === userId) {
+  // Without single sign-on, an administrator who has always used it cannot sign in.
+  const { rows } = await tx.query<{ others: number; self: number }>(
+    `SELECT count(*) FILTER (WHERE id <> $1) AS others, count(*) FILTER (WHERE id = $1) AS self
+       FROM users WHERE role = 'admin' AND NOT disabled AND ($2 OR password_hash IS NOT NULL)`,
+    [userId, config.oidc !== null],
+  );
+  if (rows[0]!.self > 0 && rows[0]!.others === 0) {
     throw new HttpError(409, 'At least one active administrator is required', 'last_admin');
   }
 }

@@ -37,14 +37,14 @@ describe('translations', () => {
   it('cover every conflict that the server reports', () => {
     const codes = found(/conflict\((?:'[^']*'|"[^"]*"), '(\w+)'\)/g);
     expect(codes.length).toBeGreaterThan(10);
-    for (const code of [...codes, 'last_admin', 'rate_limited', 'wrong_password']) expect(Object.keys(en)).toContain(`error.${code}`);
+    for (const code of [...codes, 'last_admin', 'rate_limited', 'wrong_password', 'wrong_setup_code']) expect(Object.keys(en)).toContain(`error.${code}`);
   });
 
   it('cover every action and field of the audit log', () => {
     const actions = found(/action: '([\w.]+)'/g);
     expect(actions.length).toBeGreaterThan(10);
     for (const action of actions) expect(Object.keys(en)).toContain(`action.${action}`);
-    for (const field of ['name', 'jobTitle', 'employeeNumber', 'workEmail', 'workPhone', 'teamId', 'supervisorId', 'userId', 'kind', 'startDate', 'endDate', 'weeklyHours', 'role', 'disabled', 'password', 'organizationName', 'archivedYears', 'absenceYears', 'auditYears'])
+    for (const field of ['name', 'jobTitle', 'employeeNumber', 'workEmail', 'workPhone', 'teamId', 'supervisorId', 'userId', 'kind', 'startDate', 'endDate', 'weeklyHours', 'role', 'disabled', 'password', 'email', 'singleSignOn', 'organizationName', 'archivedYears', 'absenceYears', 'auditYears'])
       expect(Object.keys(en)).toContain(`field.${field}`);
   });
 

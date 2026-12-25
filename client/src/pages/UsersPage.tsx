@@ -3,14 +3,15 @@ import { Link } from 'react-router';
 import { api } from '../api/client.ts';
 import { ROLES, type Account, type Role } from '../api/types.ts';
 import { useAuth } from '../auth.tsx';
-import { Card, ErrorNotice, Field, fieldErrors, Flash, Loading, PageHeader, useFlash, useLoader } from '../components/ui.tsx';
+import { Card, ErrorNotice, Field, fieldErrors, Flash, Loading, Notice, PageHeader, useFlash, useLoader } from '../components/ui.tsx';
 import { useI18n } from '../i18n/index.tsx';
 
 const NEW = { name: '', email: '', password: '', role: 'employee' as Role };
 
 export function UsersPage() {
   const { t, locale } = useI18n();
-  const { user: me, refresh } = useAuth();
+  const { user: me, refresh, status } = useAuth();
+  const localLogin = status?.localLogin !== false;
   const { data, error: loadError, reload } = useLoader(() => api.get<Account[]>('/api/users'), []);
   const [form, setForm] = useState(NEW);
   const [password, setPassword] = useState<{ id: number; value: string } | null>(null);
@@ -45,6 +46,7 @@ export function UsersPage() {
       <PageHeader title={t('users.title')} subtitle={t('users.subtitle')} />
       <ErrorNotice error={error?.at === 'list' ? error.cause : null} />
       <Flash message={flash} />
+      {status?.sso && <Notice kind="info">{t(localLogin ? 'users.sso' : 'users.ssoOnly')}</Notice>}
       <Card className="table-card">
         <table className="table table--responsive">
           <thead>
@@ -64,6 +66,8 @@ export function UsersPage() {
                   <span>
                     <strong>{u.name}</strong> {u.id === me?.userId && <span className="muted">({t('users.you')})</span>}
                     <span className="muted block small">{u.email}</span>
+                    {u.singleSignOn && status?.sso && <span className="muted block small">{t('users.singleSignOn')}</span>}
+                    {!u.hasPassword && !status?.sso && <span className="muted block small">{t('users.noPassword')}</span>}
                     {u.employeeId && (
                       <Link to={`/employees/${u.employeeId}`} className="small">
                         {t('users.employee')}
@@ -111,9 +115,11 @@ export function UsersPage() {
                         </button>
                       </form>
                     ) : (
-                      <button type="button" className="button button--small" onClick={() => setPassword({ id: u.id, value: '' })}>
-                        {t('users.resetPassword')}
-                      </button>
+                      localLogin && (
+                        <button type="button" className="button button--small" onClick={() => setPassword({ id: u.id, value: '' })}>
+                          {t('users.resetPassword')}
+                        </button>
+                      )
                     )}
                     {u.id !== me?.userId && (
                       <button type="button" className="button button--small" onClick={() => void change(u, { disabled: !u.disabled })}>
@@ -138,39 +144,41 @@ export function UsersPage() {
         </table>
       </Card>
 
-      <Card title={t('users.add')}>
-        <ErrorNotice error={error?.at === 'new' ? error.cause : null} />
-        <form onSubmit={create} noValidate>
-          <div className="form-grid">
-            <Field label={t('field.name')} error={errors.name}>
-              {(p) => <input {...p} required autoComplete="off" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}
-            </Field>
-            <Field label={t('auth.email')} error={errors.email}>
-              {(p) => <input {...p} type="email" required autoComplete="off" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />}
-            </Field>
-            <Field label={t('users.password')} hint={t('setup.passwordHint')} error={errors.password}>
-              {(p) => <input {...p} type="password" required minLength={10} autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />}
-            </Field>
-            <fieldset className="radio-group">
-              <legend>{t('users.role')}</legend>
-              {ROLES.map((r) => (
-                <label key={r} className="radio-option">
-                  <input type="radio" name="new-role" checked={form.role === r} onChange={() => setForm({ ...form, role: r })} />
-                  <span>
-                    <strong>{t(`role.${r}`)}</strong>
-                    <span className="muted block">{t(`role.${r}.help`)}</span>
-                  </span>
-                </label>
-              ))}
-            </fieldset>
-          </div>
-          <div className="form-actions">
-            <button type="submit" className="button button--primary">
-              {t('users.add')}
-            </button>
-          </div>
-        </form>
-      </Card>
+      {localLogin && (
+        <Card title={t('users.add')}>
+          <ErrorNotice error={error?.at === 'new' ? error.cause : null} />
+          <form onSubmit={create} noValidate>
+            <div className="form-grid">
+              <Field label={t('field.name')} error={errors.name}>
+                {(p) => <input {...p} required autoComplete="off" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}
+              </Field>
+              <Field label={t('auth.email')} error={errors.email}>
+                {(p) => <input {...p} type="email" required autoComplete="off" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />}
+              </Field>
+              <Field label={t('users.password')} hint={t('setup.passwordHint')} error={errors.password}>
+                {(p) => <input {...p} type="password" required minLength={10} autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />}
+              </Field>
+              <fieldset className="radio-group">
+                <legend>{t('users.role')}</legend>
+                {ROLES.map((r) => (
+                  <label key={r} className="radio-option">
+                    <input type="radio" name="new-role" checked={form.role === r} onChange={() => setForm({ ...form, role: r })} />
+                    <span>
+                      <strong>{t(`role.${r}`)}</strong>
+                      <span className="muted block">{t(`role.${r}.help`)}</span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            </div>
+            <div className="form-actions">
+              <button type="submit" className="button button--primary">
+                {t('users.add')}
+              </button>
+            </div>
+          </form>
+        </Card>
+      )}
     </>
   );
 }

@@ -1,0 +1,252 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { Role } from '../src/policy.ts';
+import { rfc3339, startOfDay } from '../src/dates.ts';
+import { world, type Client, type Person, type World } from './helpers.ts';
+import { claims, PUBLIC_URL, ssoWorld, suite, useProvider } from './sso-helpers.ts';
+
+const provider = useProvider();
+type Suite = Awaited<ReturnType<typeof suite>>;
+
+const ROUTES: [method: string, path: string, needed: 'any' | 'admin'][] = [
+  ['GET', '/summary', 'any'],
+  ['GET', '/feed', 'any'],
+  ['GET', '/agenda?from=2026-12-28&to=2026-12-28', 'any'],
+  ['GET', '/notifications', 'any'],
+  ['GET', '/demo', 'any'],
+  ['POST', '/demo', 'admin'],
+  ['DELETE', '/demo', 'admin'],
+  ['GET', '/export', 'admin'],
+  ['GET', '/import', 'admin'],
+  ['POST', '/import', 'admin'],
+];
+
+describe('access to the interfaces', () => {
+  let w: World;
+  const as = {} as Record<Role | 'nobody', Suite>;
+  beforeAll(async () => {
+    w = await ssoWorld(provider.get());
+    for (const role of ['employee', 'supervisor', 'admin'] as const) as[role] = await suite(w, provider.get(), claims(role, role));
+    as.nobody = await suite(w, provider.get(), claims('nobody'), 'fi');
+  });
+
+  it.each(ROUTES)('%s %s takes only a valid token, never a session', async (method, path) => {
+    const p = provider.get();
+    const { api } = await w.person(`Admin${method}${path}`.replace(/\W/g, ''), 'admin');
+    const missing = await api(method, `/api/suite${path}`);
+    expect(missing).toMatchObject({ status: 401, body: { error: 'unauthorized' }, headers: { 'www-authenticate': 'Bearer', 'cache-control': 'no-store' } });
+    const who = claims('admin', 'admin');
+    const { exp: _exp, ...noEnd } = who;
+    const bad = [
+      await p.signWithUnknownKey(who),
+      await p.sign({ ...who, aud: 'another-app' }),
+      await p.sign({ ...who, iss: 'https://evil.example' }),
+      await p.sign({ ...who, exp: Math.floor(Date.now() / 1000) - 60 }),
+      await p.sign({ ...noEnd, exp: undefined }),
+      'not-a-token',
+    ];
+    for (const token of bad) {
+      const res = await w.anonymous(method, `/api/suite${path}`, undefined, { authorization: `Bearer ${token}` });
+      expect(res).toMatchObject({ status: 401, body: { error: 'invalid_token' }, headers: { 'www-authenticate': 'Bearer error="invalid_token"' } });
+    }
+  });
+
+  it.each(ROUTES)('%s %s needs a role: %s', async (method, path, needed) => {
+    expect(await as.nobody(method, path)).toMatchObject({ status: 403, body: { error: 'forbidden', message: 'Sinulla ei ole pääsyä tähän sovellukseen.' } });
+    expect((await as.employee(method, path)).status).toBe(needed === 'any' ? 200 : 403);
+    expect((await as.supervisor(method, path)).status).toBe(needed === 'any' ? 200 : 403);
+    expect((await as.admin(method, path)).status).toBe(method === 'POST' && path === '/import' ? 400 : 200);
+  });
+
+  it('is refused when the account is closed', async () => {
+    const leaver = await suite(w, provider.get(), claims('leaver', 'admin'));
+    expect((await leaver('GET', '/summary')).status).toBe(200);
+    await w.db.query("UPDATE users SET disabled = true WHERE email = 'leaver@example.com'");
+    expect((await leaver('GET', '/export')).status).toBe(403);
+  });
+
+  it('tells when the provider cannot be reached', async () => {
+    const lost = await world({ env: { OIDC_ISSUER: 'http://127.0.0.1:9', OIDC_CLIENT_SECRET: 'x', PUBLIC_URL } });
+    expect((await lost.anonymous('GET', '/api/suite/summary', undefined, { authorization: 'Bearer abc' })).status).toBe(503);
+  });
+});
+
+describe('what the dashboard shows', () => {
+  let w: World;
+  let boss: Person, worker: Person, other: Person;
+  let bossSuite: Suite, workerSuite: Suite, adminSuite: Suite;
+  /** Annual leave, with a note that must not get out. */
+  const ask = async (api: Client, id: number, startDate: string, endDate = startDate) => {
+    const res = await api('POST', `/api/employees/${id}/absences`, { typeId: 1, startDate, endDate, note: 'Secret trip' });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    return res.body.id as number;
+  };
+  const decide = (api: Client, id: number, decision: string) => api('POST', `/api/absences/${id}/decision`, { decision, version: 1, reason: 'Secret reason' });
+
+  beforeAll(async () => {
+    // Monday 28 December 2026, 12 o'clock in Helsinki.
+    w = await ssoWorld(provider.get());
+    boss = await w.person('Boss', 'supervisor');
+    worker = await w.person('Worker', 'employee', { supervisorId: boss.id });
+    other = await w.person('Other', 'employee');
+    [bossSuite, workerSuite, adminSuite] = await Promise.all([
+      suite(w, provider.get(), claims('boss', 'supervisor')),
+      suite(w, provider.get(), claims('worker', 'employee'), 'fi'),
+      suite(w, provider.get(), claims('boss2', 'admin')),
+    ]);
+    const approved = await ask(worker.api, worker.id, '2026-12-28', '2026-12-30');
+    w.clock.now = new Date('2026-12-28T10:05:00Z');
+    expect((await decide(boss.api, approved, 'approve')).status).toBe(204);
+    await ask(worker.api, worker.id, '2027-02-01');
+    await ask(other.api, other.id, '2027-02-02');
+    await w.db.query(
+      `INSERT INTO employments (employee_id, kind, start_date, end_date, created_at, updated_at) VALUES
+       ($1, 'fixed_term', '2026-01-01', '2027-01-15', '2026-01-01', '2026-01-01'), ($2, 'fixed_term', '2026-01-01', '2027-01-10', '2026-01-01', '2026-01-01'),
+       ($2, 'permanent', '2027-01-11', NULL, '2026-01-01', '2026-01-01')`,
+      [worker.id, other.id],
+    );
+    w.clock.now = new Date('2026-12-28T10:10:00Z');
+  });
+
+  it('the numbers are those of the person\'s own pages', async () => {
+    expect((await bossSuite('GET', '/summary')).body).toEqual({
+      contract: 1,
+      app: 'staff-manager',
+      items: [
+        { id: 'absences_to_decide', label: 'Absences to approve', value: 1, tone: 'warning', url: `${PUBLIC_URL}/approvals` },
+        { id: 'own_requests', label: 'Own requests waiting', value: 0, tone: 'neutral', url: `${PUBLIC_URL}/absences` },
+        { id: 'away_today', label: 'Away today', value: 1, tone: 'neutral', url: `${PUBLIC_URL}/absences` },
+      ],
+    });
+    const numbers = async (s: Suite) => (await s('GET', '/summary')).body.items.map((i: { label: string; value: number }) => [i.label, i.value]);
+    expect(await numbers(workerSuite)).toEqual([['Omat hakemukset odottavat', 1], ['Poissa tänään', 1]]);
+    expect(await numbers(adminSuite)).toEqual([['Absences to approve', 2], ['Away today', 1]]);
+  });
+
+  it('the day has absences, decisions and requests that concern the person', async () => {
+    expect((await workerSuite('GET', '/feed')).body).toEqual({
+      contract: 1,
+      app: 'staff-manager',
+      date: '2026-12-28',
+      items: [
+        { id: 'absence:1:2026-12-28', kind: 'agenda', time: '2026-12-28T00:00:00+02:00', allDay: true, title: 'Olet poissa', detail: '28.12.2026 – 30.12.2026', tone: 'neutral', url: `${PUBLIC_URL}/absences` },
+        { id: 'decision:1', kind: 'activity', time: '2026-12-28T12:05:00+02:00', allDay: false, title: 'Poissaolosi hyväksyttiin', detail: '28.12.2026 – 30.12.2026', tone: 'good', url: `${PUBLIC_URL}/absences` },
+      ],
+    });
+    const items = (await bossSuite('GET', '/feed?date=2026-12-28&tz=America/New_York')).body.items;
+    expect(items.map((i: { title: string; time: string }) => [i.title, i.time])).toEqual([
+      ['Worker is away', '2026-12-28T00:00:00-05:00'],
+      ['Worker asks for an absence', '2026-12-28T05:05:00-05:00'],
+    ]);
+    expect((await workerSuite('GET', '/feed?date=2026-12-27')).body.items).toEqual([]);
+    // Nothing from the future, although the day goes on.
+    expect((await workerSuite('GET', '/feed?date=2026-12-29')).body.items.map((i: { id: string }) => i.id)).toEqual(['absence:1:2026-12-29']);
+  });
+
+  it('the agenda has the same items for every day, and employments that end without a new one', async () => {
+    const { body } = await bossSuite('GET', '/agenda?from=2026-12-27&to=2027-01-20');
+    expect(body).toMatchObject({ from: '2026-12-27', to: '2027-01-20' });
+    expect(body.items.map((i: { id: string; title: string }) => [i.id, i.title])).toEqual([
+      ['absence:1:2026-12-28', 'Worker is away'],
+      ['absence:1:2026-12-29', 'Worker is away'],
+      ['absence:1:2026-12-30', 'Worker is away'],
+      ['employment_end:1', 'Employment ends: Worker'],
+    ]);
+    expect((await workerSuite('GET', '/agenda?from=2027-01-01&to=2027-01-31')).body.items).toEqual([]);
+  });
+
+  it('notifications are the person\'s own, newest first', async () => {
+    const { body } = await bossSuite('GET', '/notifications');
+    expect(body.kinds.map((k: { id: string }) => k.id)).toEqual(['absence_to_decide', 'absence_decided', 'employment_ending']);
+    expect(body.items).toEqual([
+      { id: 'request:2', kind: 'absence_to_decide', severity: 'warning', title: 'Worker asks for an absence', detail: '1 Feb 2027', time: '2026-12-28T12:05:00+02:00', url: `${PUBLIC_URL}/approvals` },
+      { id: 'employment_end:1', kind: 'employment_ending', severity: 'warning', title: 'Employment ends: Worker', detail: '15 Jan 2027', time: '2026-12-16T00:00:00+02:00', url: `${PUBLIC_URL}/employees/${worker.id}` },
+    ]);
+    const own = (await workerSuite('GET', '/notifications')).body;
+    expect(own.kinds).toEqual([{ id: 'absence_decided', label: 'Päätökset poissaoloistasi' }]);
+    expect(own.items).toMatchObject([{ id: 'decision:1', severity: 'info', title: 'Poissaolosi hyväksyttiin' }]);
+    expect((await workerSuite('GET', '/notifications?since=2026-12-28T10:06:00Z')).body.items).toEqual([]);
+    expect((await bossSuite('GET', '/notifications?since=2026-12-28T12:01:00%2B02:00')).body.items).toHaveLength(1);
+  });
+
+  it('a new decision on the same absence is the same notification with a later time', async () => {
+    w.clock.now = new Date('2026-12-28T10:20:00Z');
+    expect((await boss.api('POST', '/api/absences/1/cancel', { reason: 'Secret reason', version: 2 })).status).toBe(204);
+    expect((await workerSuite('GET', '/notifications')).body.items).toMatchObject([{ id: 'decision:1', severity: 'warning', title: 'Poissaolosi peruttiin', time: '2026-12-28T12:20:00+02:00' }]);
+    // A request that has been decided no longer waits.
+    expect((await decide(boss.api, 2, 'reject')).status).toBe(204);
+    expect((await bossSuite('GET', '/notifications')).body.items.map((i: { id: string }) => i.id)).toEqual(['employment_end:1']);
+  });
+
+  it('nothing tells the type of an absence, its note or the reason', async () => {
+    for (const s of [bossSuite, workerSuite, adminSuite]) {
+      for (const path of ['/summary', '/feed', '/agenda?from=2026-12-01&to=2027-02-28', '/notifications']) {
+        expect(JSON.stringify((await s('GET', path)).body)).not.toMatch(/secret|leave|loma/i);
+      }
+    }
+  });
+
+  it('a wrong date, time zone, range or time is refused', async () => {
+    for (const path of [
+      '/feed?date=2026-02-30',
+      '/feed?tz=Mars/Base',
+      '/feed?tz=%2B02:00',
+      '/agenda',
+      '/agenda?from=2026-12-28',
+      '/agenda?from=2026-12-28&to=2026-12-27',
+      '/agenda?from=2026-01-01&to=2026-12-31',
+      '/notifications?since=yesterday',
+    ]) {
+      expect(await workerSuite('GET', path), path).toMatchObject({ status: 400, body: { error: 'validation' } });
+    }
+  });
+});
+
+it('a day begins at the right moment in every time zone', () => {
+  const start = (date: string, zone: string) => rfc3339(startOfDay(date, zone), zone);
+  expect(start('2026-07-01', 'Europe/Helsinki')).toBe('2026-07-01T00:00:00+03:00');
+  expect(start('2026-10-25', 'Europe/Helsinki')).toBe('2026-10-25T00:00:00+03:00');
+  expect(start('2026-03-29', 'Europe/Helsinki')).toBe('2026-03-29T00:00:00+02:00');
+  expect(start('2026-03-30', 'Europe/Helsinki')).toBe('2026-03-30T00:00:00+03:00');
+  expect(start('2026-01-01', 'Asia/Kolkata')).toBe('2026-01-01T00:00:00+05:30');
+  expect(start('2026-01-01', 'Pacific/Kiritimati')).toBe('2026-01-01T00:00:00+14:00');
+  // The clocks skipped midnight that day.
+  expect(start('2018-11-04', 'America/Sao_Paulo')).toBe('2018-11-04T01:00:00-02:00');
+});
+
+describe('example data', () => {
+  it('can be added, replaced and removed without touching anything real', async () => {
+    const w = await ssoWorld(provider.get());
+    const admin = await w.person('Admin', 'admin');
+    await admin.api('POST', '/api/teams', { name: 'Example team' });
+    await w.db.query("UPDATE absence_types SET balance_weekdays = '{1,2,3,4,5}' WHERE id = 1");
+    const [en, fi] = [await suite(w, provider.get(), claims('admin', 'admin')), await suite(w, provider.get(), claims('admin', 'admin'), 'fi')];
+    const real = async () => (await w.db.query('SELECT name, team_id, supervisor_id FROM employees WHERE NOT demo ORDER BY id')).rows;
+    const teams = async () => (await w.db.query<{ name: string }>('SELECT name FROM teams ORDER BY id')).rows.map((t) => t.name);
+    const before = await real();
+
+    expect((await en('GET', '/demo')).body).toEqual({ contract: 1, app: 'staff-manager', demo: { present: false, items: 0 } });
+    const added = await en('POST', '/demo?tz=Europe/Helsinki');
+    expect(added.body.demo).toMatchObject({ present: true, items: 14 });
+    expect(await teams()).toEqual(['Example team', 'Example team 2']);
+    expect((await fi('POST', '/demo')).body).toEqual(added.body);
+    expect(await teams()).toEqual(['Example team', 'Esimerkkitiimi']);
+    // The dashboard has something to show at once, and nobody can sign in as the invented people.
+    expect((await en('GET', '/summary')).body.items).toMatchObject([{ id: 'absences_to_decide', value: 1 }, { value: 0 }, { id: 'away_today', value: 1 }]);
+    const { rows } = await w.db.query<{ user_id: number | null; work_email: string }>('SELECT user_id, work_email FROM employees WHERE demo');
+    expect(rows.every((e) => e.user_id === null && e.work_email.endsWith('@demo.invalid'))).toBe(true);
+
+    // A real person who was put into the example team or under an invented supervisor stays, without them.
+    await w.db.query('UPDATE employees SET team_id = (SELECT id FROM teams WHERE demo), supervisor_id = (SELECT min(id) FROM employees WHERE demo) WHERE NOT demo');
+    expect((await en('DELETE', '/demo')).body.demo).toEqual({ present: false, items: 0 });
+    expect(await real()).toEqual(before);
+    expect(await teams()).toEqual(['Example team']);
+    expect((await w.db.query("SELECT action FROM audit_log WHERE action LIKE 'suite.%' ORDER BY id")).rows.map((r) => r.action)).toEqual(['suite.demo_add', 'suite.demo_add', 'suite.demo_remove']);
+  });
+
+  it('works when the organisation has no types of absence in use', async () => {
+    const w = await ssoWorld(provider.get());
+    await w.db.query('UPDATE absence_types SET active = false');
+    const admin = await suite(w, provider.get(), claims('admin', 'admin'));
+    expect((await admin('POST', '/demo')).body.demo).toEqual({ present: true, items: 7 });
+  });
+});

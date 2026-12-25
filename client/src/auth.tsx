@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { api, UNAUTHENTICATED_EVENT } from './api/client.ts';
+import { api, browser, UNAUTHENTICATED_EVENT } from './api/client.ts';
 import type { AuthStatus, Locale, User } from './api/types.ts';
 import { useI18n } from './i18n/index.tsx';
 
@@ -22,6 +22,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [failed, setFailed] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
   const { setLocale: setUiLocale } = useI18n();
+  const ssoOnly = status?.localLogin === false;
 
   const refresh = useCallback(async () => {
     try {
@@ -37,22 +38,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [setUiLocale]);
 
+  useEffect(() => void refresh(), [refresh]);
+
   useEffect(() => {
-    void refresh();
     const onExpired = () => {
       setSessionExpired(true);
-      setStatus((s) => (s ? { ...s, user: null } : s));
+      // With single sign-on only, the server tells whether the page goes there by itself.
+      if (ssoOnly) void refresh();
+      else setStatus((s) => (s ? { ...s, user: null } : s));
     };
     window.addEventListener(UNAUTHENTICATED_EVENT, onExpired);
     return () => window.removeEventListener(UNAUTHENTICATED_EVENT, onExpired);
-  }, [refresh]);
+  }, [refresh, ssoOnly]);
 
   /** Leaves the pages only when the server has ended the session, so that nobody walks away from an open one. */
   const signOut = useCallback(async () => {
-    await api.post('/api/auth/logout');
+    const { logoutUrl } = await api.post<{ logoutUrl: string | null }>('/api/auth/logout');
     setSessionExpired(false);
-    setStatus((s) => (s ? { ...s, user: null } : s));
-  }, []);
+    setStatus((s) => (s ? { ...s, user: null, ssoAuto: false, signedOut: ssoOnly } : s));
+    if (logoutUrl) browser.go(logoutUrl);
+  }, [ssoOnly]);
 
   const user = status?.user ?? null;
   const signedIn = user !== null;
