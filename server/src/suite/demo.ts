@@ -1,5 +1,6 @@
 // Example data that the suite's administrator adds and removes: a team of invented people without accounts, so nobody
-// signs in as them. Teams and people are marked, and the rest is found through them.
+// signs in as them. Teams and people are marked, and the rest is found through them. A real supervisor gets the team, so
+// that they too have a request to decide.
 import { addDays, countWeekdays } from '../dates.ts';
 import type { Queryable } from '../db/database.ts';
 import type { Lang } from '../auth/sso-messages.ts';
@@ -69,9 +70,14 @@ export async function addDemo(tx: Queryable, lang: Lang, today: string, now: Dat
     ]);
     return id;
   };
-  const lead = await person('Iiris Esimerkki', t.lead, null, 'permanent', addDays(today, -1400), null, 37.5);
-  const first = await person('Oskari Esimerkki', t.worker, lead, 'permanent', addDays(today, -500), null, 37.5);
-  const second = await person('Kerttu Esimerkki', t.trainee, lead, 'trainee', addDays(today, -70), addDays(today, 20), 30);
+  const { rows: real } = await tx.query<{ id: number }>(
+    `SELECT e.id FROM employees e JOIN users u ON u.id = e.user_id
+      WHERE u.role = 'supervisor' AND NOT u.disabled AND e.archived_at IS NULL AND NOT e.demo ORDER BY e.id LIMIT 1`,
+  );
+  const supervisor = real[0]?.id ?? null;
+  const lead = await person('Iiris Esimerkki', t.lead, supervisor, 'permanent', addDays(today, -1400), null, 37.5);
+  const first = await person('Oskari Esimerkki', t.worker, supervisor ?? lead, 'permanent', addDays(today, -500), null, 37.5);
+  const second = await person('Kerttu Esimerkki', t.trainee, supervisor ?? lead, 'trainee', addDays(today, -70), addDays(today, 20), 30);
 
   // The organisation's own types: another one would show in everyone's choices.
   const { rows: types } = await tx.query<{ id: number; weekdays: number[] }>('SELECT id, balance_weekdays AS weekdays FROM absence_types WHERE active ORDER BY id');

@@ -6,6 +6,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+
+- The example team of the suite is under a real supervisor, when there is one, so that they can try deciding a request.
+
 ## [0.1.0] - 2026-12-25
 
 First release.
