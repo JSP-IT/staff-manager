@@ -5,6 +5,13 @@ export function addDays(date: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** The same day some years earlier. 29 February becomes 1 March. */
+export function yearsBefore(date: string, years: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCFullYear(d.getUTCFullYear() - years);
+  return d.toISOString().slice(0, 10);
+}
+
 /** How many of the days from start to end are one of the weekdays, 1 = Monday. */
 export function countWeekdays(start: string, end: string, weekdays: readonly number[]): number {
   let count = 0;

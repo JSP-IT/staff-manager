@@ -5,8 +5,7 @@ Each person sees only what they need. In Finnish and English, with PostgreSQL. N
 
 By JSP-IT Solutions.
 
-> **Status:** under development, and not released yet. Export and retention, single sign-on and JSP-IT Business Suite
-> come next.
+> **Status:** under development, and not released yet. Single sign-on and JSP-IT Business Suite come next.
 
 ![The people of a fictitious company with their teams and supervisors](docs/screenshots/people.png)
 
@@ -22,6 +21,8 @@ By JSP-IT Solutions.
 - **Calendar** of a month: who of the team is away, without telling why.
 - **Self-service:** people see everything stored about their own employment, and update their own work phone.
 - **Leaving:** archiving hides a person and closes their account at once. An archived person can be deleted for good.
+- **Export** of everything stored about a person, and of people and approved absences as CSV.
+- **Retention:** old data is deleted by itself after the time you set. Nothing is deleted before that.
 - **Audit log** of who changed what and when. It cannot be edited, and it does not repeat the values.
 - Works on phones, and follows the device's light or dark theme.
 
@@ -87,6 +88,7 @@ To try the application with an invented company, set `SAMPLE_DATA=en` (or `fi` f
 | Absences: type, days, note and decision | – | sees, asks, cancels | this and last year, decides | sees, decides |
 | Leave balances | – | sees | sees, with the entries of this and last year | changes, but not their own |
 | Approved days away, without the type | own team | sees | sees | sees |
+| A file with everything about the person | – | downloads | – | downloads |
 | Account and role | – | own role | – | changes |
 | Archived people | – | – | – | restores and deletes |
 | Audit log | – | – | – | reads |
@@ -153,9 +155,33 @@ Employee records are personal data, and the organisation that uses the applicati
   other fields either.
 - **No outbound connections.** The data stays in your PostgreSQL.
 - **Logs** have no names, addresses, searches or passwords. The audit log keeps numbers and field names, not values.
-- **Deleting** a person removes their record, employments, absences and balances. The account stays closed, with its name and email address,
-  until deleting accounts arrives with the retention settings. Old backups keep the data until you delete them.
-- Tell your people what you store and why, and agree on how long. Nothing is deleted automatically yet.
+- **Everything about a person as a file:** people download their own from their page, and administrators anyone's. It is
+  JSON, with the details, account, employments, absences, balances and the events of the audit log.
+- **Deleting** a person removes their record, employments, absences, balances and closed account. An account can also be
+  deleted alone. The audit log keeps only numbers of what was deleted.
+- Tell your people what you store and why, and agree on how long.
+
+### Keeping data
+
+In the settings, an administrator sets how many years data is kept. **The fields are empty at first, and then nothing is
+deleted.** Which times the law asks for or allows depends on the data and the country, so the organisation decides them.
+
+| Setting | Deletes |
+| --- | --- |
+| Archived people | Everything about a person, and their closed account, counted from archiving |
+| Absences and balance entries | Absences counted from their last day, and changes of a balance. One entry carries the sum of the deleted ones, so the balances stay the same. |
+| Audit log | Events, counted from when they happened |
+
+Before saving, the application tells how much the new times would delete. The deleting is done at start and then once a
+day, and it cannot be undone. **Old backups still have the data**, so delete them on the same schedule. After restoring a
+backup, the next start deletes again what is too old.
+
+### CSV files
+
+Administrators download the people and the approved absences of a period in the settings, for example for the payroll. The
+files have semicolons and open in a spreadsheet. In Finnish they have decimal commas. A text that a spreadsheet would run
+as a formula, such as a phone number that begins with `+`, has an apostrophe in front. The files have no notes, and
+downloading one is written to the audit log.
 
 ## Backup and restore
 

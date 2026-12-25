@@ -120,6 +120,16 @@ export function UsersPage() {
                         {u.disabled ? t('users.enable') : t('users.disable')}
                       </button>
                     )}
+                    {u.disabled && (
+                      <button
+                        type="button"
+                        className="button button--small button--danger-ghost"
+                        aria-label={`${t('common.delete')}: ${u.name}`}
+                        onClick={() => window.confirm(t('users.confirmDelete', { name: u.name })) && void act('list', () => api.delete(`/api/users/${u.id}`))}
+                      >
+                        {t('common.delete')}
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>

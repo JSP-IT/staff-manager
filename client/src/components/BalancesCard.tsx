@@ -27,6 +27,7 @@ function BalancesCard({ employeeId, own, changes }: { employeeId: number; own: b
   const [flash, setFlash] = useFlash();
 
   const text = (e: BalanceEntry) => {
+    if (e.carried) return t('balance.carried');
     if (!e.startDate || !e.endDate) return e.note;
     const start = formatDate(e.startDate);
     const period = e.startDate === e.endDate ? start : t('employment.period', { start, end: formatDate(e.endDate) });

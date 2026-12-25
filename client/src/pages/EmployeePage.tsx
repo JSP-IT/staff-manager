@@ -4,6 +4,7 @@ import { api } from '../api/client.ts';
 import { EMPLOYMENT_KINDS, type EmployeeDetails, type Employment, type EmploymentKind } from '../api/types.ts';
 import { useAuth } from '../auth.tsx';
 import { AbsencesAndBalances } from '../components/BalancesCard.tsx';
+import { PersonExportButton } from '../components/DataCards.tsx';
 import { EmployeeFacts, EmploymentText } from '../components/employees.tsx';
 import { Card, ErrorNotice, Field, fieldErrors, Flash, Loading, Notice, PageHeader, useFlash, useLoader } from '../components/ui.tsx';
 import { useI18n } from '../i18n/index.tsx';
@@ -41,6 +42,7 @@ export function EmployeePage() {
         subtitle={employee.jobTitle}
         actions={
           <>
+            {(isAdmin || employee.id === user?.employeeId) && <PersonExportButton employeeId={employee.id} onError={setError} />}
             {isAdmin && !employee.archived && (
               <button type="button" className="button" onClick={archive}>
                 {t('employee.archive')}

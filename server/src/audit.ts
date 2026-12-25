@@ -4,7 +4,7 @@ export interface AuditEntry {
   /** The account that did it, or null for the application itself. */
   actorId: number | null;
   action: string;
-  entity: 'user' | 'employee' | 'employment' | 'team' | 'settings' | 'absence' | 'absence_type' | 'balance';
+  entity: 'user' | 'employee' | 'employment' | 'team' | 'settings' | 'absence' | 'absence_type' | 'balance' | 'export';
   entityId?: number | null;
   /** Names of the changed fields. Values are never logged. */
   fields?: string[];

@@ -171,6 +171,11 @@ export function changesBalances(viewer: Viewer, employee: Pick<EmployeeRecord, '
   return viewer.role === 'admin' && employee.id !== viewer.employeeId;
 }
 
+/** A file with everything stored about a person: the person and administrators. */
+export function exportsPerson(relation: Relation): boolean {
+  return relation === 'admin' || relation === 'self';
+}
+
 /**
  * The first day from which the viewer sees a person's absences, or null for none at all. Administrators and the person
  * see everything. A supervisor does not need what happened years ago, perhaps before they were the supervisor.

@@ -19,7 +19,8 @@ export class ApiError extends Error {
 /** Fired when the server says the session is gone, so the app can return to the sign-in page. */
 export const UNAUTHENTICATED_EVENT = 'sm:unauthenticated';
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** Sends a request and throws an ApiError for any answer that is not a success. */
+async function send(method: string, path: string, body?: unknown): Promise<Response> {
   const headers: Record<string, string> = { Accept: 'application/json', 'X-Requested-With': 'jsp-staffmanager' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   let res: Response;
@@ -33,13 +34,30 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   } catch {
     throw new ApiError(0, 'network', 'network');
   }
-  if (res.status === 204) return undefined as T;
-  const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string; issues?: FieldIssue[] };
   if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string; issues?: FieldIssue[] };
     if (res.status === 401 && !path.startsWith('/api/auth/')) window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT));
     throw new ApiError(res.status, data.error ?? 'error', data.message ?? res.statusText, data.issues ?? []);
   }
-  return data as T;
+  return res;
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await send(method, path, body);
+  if (res.status === 204) return undefined as T;
+  return (await res.json().catch(() => ({}))) as T;
+}
+
+/** Saves a file from the server under the name that the server gives. An error is thrown, not saved as a file. */
+export async function download(path: string): Promise<void> {
+  const res = await send('GET', path);
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'staffmanager';
+  link.click();
+  // The browser has to begin reading the file first.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 export const api = {

@@ -44,13 +44,13 @@ describe('translations', () => {
     const actions = found(/action: '([\w.]+)'/g);
     expect(actions.length).toBeGreaterThan(10);
     for (const action of actions) expect(Object.keys(en)).toContain(`action.${action}`);
-    for (const field of ['name', 'jobTitle', 'employeeNumber', 'workEmail', 'workPhone', 'teamId', 'supervisorId', 'userId', 'kind', 'startDate', 'endDate', 'weeklyHours', 'role', 'disabled', 'password', 'organizationName'])
+    for (const field of ['name', 'jobTitle', 'employeeNumber', 'workEmail', 'workPhone', 'teamId', 'supervisorId', 'userId', 'kind', 'startDate', 'endDate', 'weeklyHours', 'role', 'disabled', 'password', 'organizationName', 'archivedYears', 'absenceYears', 'auditYears'])
       expect(Object.keys(en)).toContain(`field.${field}`);
   });
 
   it('have no message that nothing uses', () => {
     const client = read('../src');
-    const dynamic = /^(action|field|issue|error|kind|role|theme|employees\.scope|absence\.status)\./;
+    const dynamic = /^((action|field|issue|error|kind|role|theme|employees\.scope|absence\.status)\.|retention\.\w+Hint$)/;
     const unused = Object.keys(en).filter((k) => !dynamic.test(k) && !client.includes(`'${k.replace(/\.one$/, '')}'`));
     expect(unused).toEqual([]);
   });
