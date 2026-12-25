@@ -75,6 +75,8 @@ export interface AuditItem {
   detail: string;
   entity: string;
   entityId: number | null;
+  /** Done by the application itself. */
+  automatic: boolean;
   actorName: string | null;
   targetName: string | null;
   employeeId: number | null;
@@ -124,6 +126,8 @@ export interface BalanceEntry {
   id: number;
   days: number;
   note: string;
+  /** The sum of older entries, which have been deleted. */
+  carried: boolean;
   createdAt: string;
   createdByName: string | null;
   startDate: string | null;
@@ -133,6 +137,19 @@ export interface BalanceEntry {
 export interface BalanceList {
   items: { typeId: number; left: number; waiting: number; entries: BalanceEntry[] }[];
   canChange: boolean;
+}
+
+/** Years that data is kept. Null: until someone deletes it. */
+export interface Retention {
+  archivedYears: number | null;
+  absenceYears: number | null;
+  auditYears: number | null;
+}
+
+export interface RetentionCounts {
+  people: number;
+  absences: number;
+  auditEntries: number;
 }
 
 export interface CalendarPerson {

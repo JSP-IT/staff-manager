@@ -176,13 +176,12 @@ export class EmployeeService {
     });
   }
 
-  /** Deletes an archived person and their employments for good. The audit log keeps only the id. */
+  /** Deletes an archived person with everything about them for good. The audit log keeps only the id. */
   async remove(viewer: Viewer, id: number): Promise<void> {
     await this.write(async (tx) => {
       const employee = await this.load(tx, viewer, id, true);
       if (!employee.archivedAt) throw conflict('Archive the person first', 'not_archived');
-      await tx.query('DELETE FROM employees WHERE id = $1', [id]);
-      await audit(tx, this.ctx.now(), { actorId: viewer.userId, action: 'employee.delete', entity: 'employee', entityId: id });
+      await removeEmployee(tx, employee, viewer.userId, this.ctx.now());
     });
   }
 
@@ -273,6 +272,20 @@ export class EmployeeService {
       }
     }
   }
+}
+
+/** Deletes a person, and their account unless someone has opened it again. `actorId` is null for the application itself. */
+export async function removeEmployee(tx: Queryable, employee: Pick<EmployeeRecord, 'id' | 'userId'>, actorId: number | null, now: Date): Promise<void> {
+  await tx.query('DELETE FROM employees WHERE id = $1', [employee.id]);
+  if (employee.userId !== null) await removeClosedAccount(tx, employee.userId, actorId, now);
+  await audit(tx, now, { actorId, action: 'employee.delete', entity: 'employee', entityId: employee.id });
+}
+
+/** Deletes an account that is closed, and tells whether it was. The name goes away from what the person decided. */
+export async function removeClosedAccount(tx: Queryable, userId: number, actorId: number | null, now: Date): Promise<boolean> {
+  const { rowCount } = await tx.query('DELETE FROM users WHERE id = $1 AND disabled', [userId]);
+  if (rowCount) await audit(tx, now, { actorId, action: 'user.delete', entity: 'user', entityId: userId });
+  return Boolean(rowCount);
 }
 
 async function exists(tx: Queryable, sql: string, id: number): Promise<boolean> {

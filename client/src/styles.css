@@ -1231,3 +1231,14 @@ fieldset:disabled textarea {
 .weekdays .field__hint {
   flex-basis: 100%;
 }
+
+/* ---- Export and keeping data ----------------------------------------------------------------- */
+.card__footer {
+  margin-top: 14px;
+}
+.export-period {
+  margin-top: 18px;
+}
+.input--years {
+  max-width: 6em;
+}

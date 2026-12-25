@@ -54,7 +54,7 @@ export function AuditPage() {
                   <td data-label={t('audit.at')} className="nowrap">
                     {formatDateTime(i.at)}
                   </td>
-                  <td data-label={t('audit.actor')}>{i.actorName ?? t('audit.unknown')}</td>
+                  <td data-label={t('audit.actor')}>{i.automatic ? t('audit.automatic') : (i.actorName ?? t('audit.unknown'))}</td>
                   <td data-label={t('audit.action')}>
                     <span>
                       {known(`action.${i.action}`, i.action)}

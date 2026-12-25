@@ -6,7 +6,7 @@ import { violatedConstraint } from '../db/database.ts';
 import { conflict, notFound } from '../errors.ts';
 import { access, currentUser, type AppContext } from '../http.ts';
 import type { Role } from '../policy.ts';
-import { requireAnotherAdmin } from '../services/employees.ts';
+import { removeClosedAccount, requireAnotherAdmin } from '../services/employees.ts';
 import { getSettings, saveSettings } from '../settings.ts';
 import { auditQuery, createUserBody, idParams, settingsBody, updateUserBody } from '../validation.ts';
 
@@ -87,11 +87,22 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: AppContext): void
     return reply.status(204).send();
   });
 
+  /** For good. An account is closed first, so that nobody deletes one that is in use by a slip. */
+  app.delete('/api/users/:id', access('admin'), async (req, reply) => {
+    const { id } = idParams.parse(req.params);
+    await ctx.db.transaction(async (tx) => {
+      const { rows } = await tx.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [id]);
+      if (rows.length === 0) throw notFound('User');
+      if (!(await removeClosedAccount(tx, id, currentUser(req).userId, ctx.now()))) throw conflict('Close the account first', 'account_open');
+    });
+    return reply.status(204).send();
+  });
+
   /** The newest entries first, a page at a time. Names are looked up now: a deleted person has none. */
   app.get('/api/audit', access('admin'), async (req) => {
     const { before } = auditQuery.parse(req.query);
     const { rows } = await ctx.db.query<{ id: number }>(
-      `SELECT a.id, a.at, a.action, a.fields, a.detail, a.entity, a.entity_id AS "entityId", actor.name AS "actorName",
+      `SELECT a.id, a.at, a.action, a.fields, a.detail, a.entity, a.entity_id AS "entityId", a.actor_id IS NULL AS automatic, actor.name AS "actorName",
               COALESCE(person.name, target.name, team.name) AS "targetName", person.id AS "employeeId"
          FROM audit_log a
          LEFT JOIN users actor ON actor.id = a.actor_id

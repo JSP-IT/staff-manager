@@ -125,6 +125,11 @@ export const calendarQuery = z.strictObject({
   teamId: z.string().regex(/^[1-9]\d{0,15}$/).transform(Number).optional(),
 });
 
+export const periodQuery = z.strictObject({ from: date, to: date }).refine((p) => p.to >= p.from, { path: ['to'], message: 'before_start' });
+
+const years = z.int('invalid_years').min(1, 'invalid_years').max(50, 'invalid_years').nullable();
+export const retentionBody = z.strictObject({ archivedYears: years, absenceYears: years, auditYears: years });
+
 export const auditQuery = z.strictObject({ before: z.string().regex(/^[1-9]\d{0,15}$/).transform(Number).optional() });
 
 export type CreateEmployee = z.output<typeof createEmployeeBody>;

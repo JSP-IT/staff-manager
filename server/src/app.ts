@@ -15,6 +15,7 @@ import { access, CSRF_HEADER, CSRF_VALUE, enforceAccess, parseCookies, type AppC
 import { registerAbsenceRoutes } from './routes/absences.ts';
 import { registerAdminRoutes } from './routes/admin.ts';
 import { registerAuthRoutes } from './routes/auth.ts';
+import { registerDataRoutes } from './routes/exports.ts';
 import { registerEmployeeRoutes } from './routes/employees.ts';
 import { registerTeamRoutes } from './routes/teams.ts';
 
@@ -138,6 +139,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerAbsenceRoutes(app, ctx);
   registerTeamRoutes(app, ctx);
   registerAdminRoutes(app, ctx);
+  registerDataRoutes(app, ctx);
   app.all('/api/*', access('public'), async () => {
     throw new HttpError(404, 'Not found', 'not_found');
   });

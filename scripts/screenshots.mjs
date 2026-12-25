@@ -12,7 +12,7 @@ const dir = locale === 'en' ? 'docs/screenshots' : 'docs/screenshots/fi';
 const PICTURES = [
   ['people', 'aino', '/employees'],
   ['person', 'aino', '/employees/3', { viewport: { width: 1200, height: 860 } }],
-  ['settings', 'aino', '/settings'],
+  ['settings', 'aino', '/settings', { viewport: { width: 1200, height: 1440 } }],
   ['absences', 'eero', '/absences', { viewport: { width: 1200, height: 800 } }],
   ['approvals', 'eero', '/approvals'],
   ['home-dark', 'eero', '/', { colorScheme: 'dark' }],
@@ -21,7 +21,9 @@ const PICTURES = [
 ];
 
 const executable = process.env.CHROME_PATH;
-const browser = await chromium.launch(executable ? { executablePath: executable } : { channel: 'chrome' });
+// Chrome takes the format of its date fields from the environment.
+const env = { ...process.env, LANGUAGE: locale === 'fi' ? 'fi' : 'en_GB' };
+const browser = await chromium.launch({ env, ...(executable ? { executablePath: executable } : { channel: 'chrome' }) });
 try {
   mkdirSync(dir, { recursive: true });
   const sessions = new Map();

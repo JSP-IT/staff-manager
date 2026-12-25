@@ -11,6 +11,8 @@ export interface BalanceEntry {
   id: number;
   days: number;
   note: string;
+  /** The sum of older entries, which have been deleted. */
+  carried: boolean;
   createdAt: Date;
   createdByName: string | null;
   /** The absence that used the days or gave them back. */
@@ -53,7 +55,7 @@ export class BalanceService {
     const { rows } = await this.ctx.db.query<{ typeId: number; weekdays: number[]; left: number; entries: BalanceEntry[]; waiting: { startDate: string; endDate: string }[] }>(
       `SELECT t.id AS "typeId", t.balance_weekdays AS weekdays,
               COALESCE((SELECT sum(b.days) FROM balance_entries b WHERE b.employee_id = $1 AND b.type_id = t.id), 0) AS "left",
-              COALESCE((SELECT json_agg(json_build_object('id', b.id, 'days', b.days, 'note', b.note, 'createdAt', b.created_at, 'createdByName', u.name,
+              COALESCE((SELECT json_agg(json_build_object('id', b.id, 'days', b.days, 'note', b.note, 'carried', b.carried, 'createdAt', b.created_at, 'createdByName', u.name,
                                                           'startDate', a.start_date, 'endDate', a.end_date) ORDER BY b.id DESC)
                           FROM balance_entries b LEFT JOIN users u ON u.id = b.created_by LEFT JOIN absences a ON a.id = b.absence_id
                          WHERE b.employee_id = $1 AND b.type_id = t.id AND b.created_at >= $2::date), '[]') AS entries,

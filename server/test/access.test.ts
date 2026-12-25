@@ -45,7 +45,14 @@ const EXPECTED: Record<string, Access> = {
   'GET /api/users': 'admin',
   'POST /api/users': 'admin',
   'PATCH /api/users/:id': 'admin',
+  'DELETE /api/users/:id': 'admin',
   'GET /api/audit': 'admin',
+  'GET /api/employees/:id/export': 'employee',
+  'GET /api/exports/people': 'admin',
+  'GET /api/exports/absences': 'admin',
+  'GET /api/retention': 'admin',
+  'POST /api/retention/preview': 'admin',
+  'PUT /api/retention': 'admin',
 };
 const LEVELS = ['employee', 'supervisor', 'admin'] as const;
 

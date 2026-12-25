@@ -137,10 +137,11 @@ describe('lists', () => {
   it('the audit log shows older entries after the newer ones, and roles in words', async () => {
     const item = { at: '2026-12-25T10:00:00Z', action: 'user.update', fields: ['role'], detail: 'employee > admin', entity: 'user', entityId: 3, actorName: 'Aino', targetName: 'Sofia', employeeId: null };
     start('/audit', admin, {
-      'GET /api/audit': { body: { items: [{ ...item, id: 9 }], next: 9 } },
+      'GET /api/audit': { body: { items: [{ ...item, id: 9 }, { ...item, id: 10, action: 'retention.delete', fields: ['auditYears'], detail: '', entityId: null, actorName: null, automatic: true }], next: 9 } },
       'GET /api/audit?before=9': { body: { items: [{ ...item, id: 8, action: 'employee.delete', fields: [], detail: '', entityId: 7, targetName: null }], next: null } },
     });
     expect(await screen.findByText('Employee → Administrator')).toBeInTheDocument();
+    expect(screen.getByText('The application')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Show older' }));
     expect(await screen.findByText('Deleted (no. 7)')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Show older' })).not.toBeInTheDocument();
@@ -213,9 +214,10 @@ describe('absences', () => {
     );
   });
 
-  const entry = { id: 1, days: 30, note: 'Year 2027', createdAt: '2026-12-25T10:00:00Z', createdByName: 'Aino Esimerkki', startDate: null, endDate: null };
+  const entry = { id: 1, days: 30, note: 'Year 2027', createdAt: '2026-12-25T10:00:00Z', createdByName: 'Aino Esimerkki', startDate: null, endDate: null, carried: false };
+  const carried = { ...entry, id: 3, days: 12, note: '', createdByName: null, carried: true };
   const used = { ...entry, id: 2, days: -4.5, note: '', startDate: '2027-02-01', endDate: '2027-02-05' };
-  const balances = { items: [{ typeId: 1, left: 25.5, waiting: 1, entries: [used, entry] }], canChange: true };
+  const balances = { items: [{ typeId: 1, left: 25.5, waiting: 1, entries: [used, entry, carried] }], canChange: true };
 
   it('a balance shows what is left, what waits and where it comes from', async () => {
     start('/absences', user, { 'GET /api/absence-types': types, 'GET /api/employees/30/balances': { body: { ...balances, canChange: false } } });
@@ -224,6 +226,7 @@ describe('absences', () => {
     expect(card.getByText('Waiting requests would use 1 day')).toBeInTheDocument();
     expect(card.getByText('Absence 1 Feb 2027 – 5 Feb 2027')).toBeInTheDocument();
     expect(card.getByText('Year 2027')).toBeInTheDocument();
+    expect(card.getByText('Sum of older entries')).toBeInTheDocument();
     expect(card.queryByRole('button', { name: 'Change balance' })).not.toBeInTheDocument();
   });
 
@@ -283,5 +286,71 @@ describe('absences', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Next month' }));
     expect(screen.getByText('January 2027')).toBeInTheDocument();
     await waitFor(() => expect(calls.map((c) => c.url)).toContain('/api/calendar?month=2027-01'));
+  });
+});
+
+describe('data', () => {
+  const settings = { 'GET /api/settings': { body: { organizationName: '' } } };
+  const saved = { archivedYears: null, absenceYears: 5, auditYears: null };
+
+  it('how long data is kept is saved only after telling what would be deleted', async () => {
+    const { sent } = start('/settings', admin, {
+      ...settings,
+      'GET /api/retention': { body: saved },
+      'POST /api/retention/preview': { body: { people: 3, absences: 0, auditEntries: 40 } },
+      'PUT /api/retention': { status: 204 },
+    });
+    const card = within(await screen.findByRole('region', { name: 'Keeping data' }));
+    await userEvent.type(await card.findByLabelText(/Archived people/), '2');
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await userEvent.click(card.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.stringContaining('archived people 3, absences 0, audit log entries 40')));
+    expect(sent('PUT', '/api/retention')).toEqual([]);
+    confirm.mockReturnValue(true);
+    await userEvent.click(card.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent('PUT', '/api/retention')).toEqual([{ ...saved, archivedYears: 2 }]));
+  });
+
+  it('a time that is not a number is not taken as no limit', async () => {
+    const { sent } = start('/settings', admin, {
+      ...settings,
+      'GET /api/retention': { body: saved },
+      'POST /api/retention/preview': { status: 400, body: { error: 'validation', issues: [{ path: 'absenceYears', message: 'invalid_years' }] } },
+    });
+    const field = await screen.findByLabelText(/Absences and balance entries/);
+    await userEvent.clear(field);
+    await userEvent.type(field, '5 y');
+    await userEvent.click(within(screen.getByRole('region', { name: 'Keeping data' })).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/whole number from 1 to 50/)).toBeInTheDocument();
+    expect(sent('POST', '/api/retention/preview')).toEqual([{ ...saved, absenceYears: -1 }]);
+  });
+
+  it('a person downloads their own data, and a failure is not saved as a file', async () => {
+    const answers: Record<string, Body> = { 'GET /api/employees/30': { body: own }, 'GET /api/employees/30/export': { body: { format: 'x' } } };
+    start('/employees/30', user, answers);
+    const create = vi.fn(() => 'blob:x');
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    await userEvent.click(await screen.findByRole('button', { name: 'Download data' }));
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    answers['GET /api/employees/30/export'] = { status: 500, body: {} };
+    await userEvent.click(screen.getByRole('button', { name: 'Download data' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong');
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('a supervisor is not offered the data of a report', async () => {
+    start('/employees/30', { ...user, employeeId: 40, role: 'supervisor' }, { 'GET /api/employees/30': { body: { ...own, relation: 'supervisor', editable: [] } } });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sofia Demola' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Download data' })).not.toBeInTheDocument();
+  });
+
+  it('only a closed account can be deleted', async () => {
+    const account = { id: 8, email: 'x@example.com', name: 'Open One', role: 'employee', disabled: false, employeeId: null };
+    const { calls } = start('/users', admin, { 'GET /api/users': [account, { ...account, id: 9, name: 'Closed One', disabled: true }], 'DELETE /api/users/9': { status: 204 } });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete: Closed One' }));
+    expect(screen.queryByRole('button', { name: 'Delete: Open One' })).not.toBeInTheDocument();
+    await waitFor(() => expect(calls.map((c) => `${c.init.method} ${c.url}`)).toContain('DELETE /api/users/9'));
   });
 });

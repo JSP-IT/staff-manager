@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api/client.ts';
 import type { Employee, EmployeeDetails, PendingAbsence } from '../api/types.ts';
 import { useAuth } from '../auth.tsx';
+import { PersonExportButton } from '../components/DataCards.tsx';
 import { EmployeeFacts, EmployeeTable, EmploymentText } from '../components/employees.tsx';
 import { Card, ErrorNotice, Loading, Notice, PageHeader, useLoader } from '../components/ui.tsx';
 import { useI18n } from '../i18n/index.tsx';
@@ -17,6 +19,8 @@ export function HomePage() {
   }, [employeeId]);
 
   const pending = useLoader(() => (user?.role === 'employee' ? Promise.resolve([]) : api.get<PendingAbsence[]>('/api/absences/pending')), [user?.role]);
+
+  const [exportError, setExportError] = useState<unknown>(null);
 
   if (!data) return error ? <ErrorNotice error={error} /> : <Loading />;
   const { me, reports } = data;
@@ -40,6 +44,10 @@ export function HomePage() {
             }
           >
             <EmployeeFacts employee={me} />
+            <ErrorNotice error={exportError} />
+            <div className="card__footer">
+              <PersonExportButton employeeId={me.id} onError={setExportError} small />
+            </div>
           </Card>
           <Card title={t('employment.title')}>
             {me.employments?.length ? (

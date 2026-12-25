@@ -13,7 +13,9 @@ All notable changes to this project are documented in this file. The format is b
 - Absence requests with approval, refusal and cancelling, configurable types, and a calendar of who is away.
 - Leave balances as a sum of entries, for the types of absence and days of the week that administrators choose.
 - Self-service: own details, own employments and changing the own work phone.
-- Archiving, restoring and deleting a person.
+- Archiving, restoring and deleting a person, and deleting a closed account.
+- Everything stored about a person as a JSON file, and people and approved absences as CSV files.
+- Settings for how many years archived people, absences and the audit log are kept. Without them nothing is deleted.
 - Accounts with passwords, and an audit log that cannot be edited.
 - Finnish and English, light and dark theme, a Docker image, Compose with PostgreSQL, and sample data.
 

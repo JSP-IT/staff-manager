@@ -15,7 +15,8 @@ description and, if possible, steps to reproduce. Do not include real employee i
   current account. It does not start if a route has no access level. The tests go through every route with every role.
 - **Isolation:** a person that someone may not see gives the same answer as one that does not exist, and fields that the
   viewer may not see are left out of the answer.
-- **Integrity:** the database itself refuses overlapping employments and changes to the audit log. A change and its
+- **Integrity:** the database itself refuses overlapping employments and changes to the audit log. Only the retention
+  setting deletes from the log, and the database keeps the last eleven months even then. A change and its
   audit entry are saved together or not at all. Nobody decides on their own absence
   or changes their own leave balance. Version numbers detect simultaneous edits.
 - **Browser:** a Content Security Policy without inline scripts or styles, no framing, no caching of data, and a request
