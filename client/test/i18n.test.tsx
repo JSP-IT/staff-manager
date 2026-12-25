@@ -28,6 +28,12 @@ describe('translations', () => {
     expect(translate('en', 'employees.count', { count: 0 })).toBe('0 people');
   });
 
+  it('write numbers as the language does', () => {
+    expect(translate('fi', 'absence.days', { count: -2.5 })).toBe('−2,5 päivää');
+    expect(translate('en', 'absence.days', { count: 2.5 })).toBe('2.5 days');
+    expect(translate('fi', 'audit.deleted', { id: 12345 })).toContain('12345');
+  });
+
   it('cover every conflict that the server reports', () => {
     const codes = found(/conflict\((?:'[^']*'|"[^"]*"), '(\w+)'\)/g);
     expect(codes.length).toBeGreaterThan(10);

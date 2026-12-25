@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../api/client.ts';
 import { EMPLOYMENT_KINDS, type EmployeeDetails, type Employment, type EmploymentKind } from '../api/types.ts';
 import { useAuth } from '../auth.tsx';
-import { AbsencesCard } from '../components/absences.tsx';
+import { AbsencesAndBalances } from '../components/BalancesCard.tsx';
 import { EmployeeFacts, EmploymentText } from '../components/employees.tsx';
 import { Card, ErrorNotice, Field, fieldErrors, Flash, Loading, Notice, PageHeader, useFlash, useLoader } from '../components/ui.tsx';
 import { useI18n } from '../i18n/index.tsx';
@@ -70,7 +70,7 @@ export function EmployeePage() {
         <Card title={t('employee.details')}>
           <EmployeeFacts employee={employee} />
         </Card>
-        {employee.relation !== 'colleague' && <AbsencesCard key={employee.id} employeeId={employee.id} own={employee.id === user?.employeeId} />}
+        {employee.relation !== 'colleague' && <AbsencesAndBalances key={employee.id} employeeId={employee.id} own={employee.id === user?.employeeId} />}
         {employee.employments && <EmploymentsCard employeeId={employee.id} employments={employee.employments} editable={isAdmin} reload={reload} />}
       </div>
     </>

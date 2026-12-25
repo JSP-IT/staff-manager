@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { api, qs } from '../api/client.ts';
 import type { CalendarPerson, Team } from '../api/types.ts';
 import { useAuth } from '../auth.tsx';
-import { AbsencesCard } from '../components/absences.tsx';
+import { AbsencesAndBalances } from '../components/BalancesCard.tsx';
 import { Card, ErrorNotice, Loading, Notice, PageHeader, useLoader } from '../components/ui.tsx';
 import { useI18n } from '../i18n/index.tsx';
 
@@ -14,7 +14,7 @@ export function AbsencesPage() {
   return (
     <>
       <PageHeader title={t('nav.absences')} />
-      {user?.employeeId ? <AbsencesCard employeeId={user.employeeId} own /> : <Notice>{t('home.notLinked')}</Notice>}
+      {user?.employeeId ? <AbsencesAndBalances employeeId={user.employeeId} own /> : <Notice>{t('home.notLinked')}</Notice>}
       <CalendarCard />
     </>
   );

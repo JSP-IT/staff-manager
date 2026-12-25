@@ -5,6 +5,15 @@ export function addDays(date: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** How many of the days from start to end are one of the weekdays, 1 = Monday. */
+export function countWeekdays(start: string, end: string, weekdays: readonly number[]): number {
+  let count = 0;
+  for (let day = start; day <= end; day = addDays(day, 1)) {
+    if (weekdays.includes(new Date(`${day}T00:00:00Z`).getUTCDay() || 7)) count++;
+  }
+  return count;
+}
+
 /** The first and the last day of a month YYYY-MM. */
 export function monthDays(month: string): { first: string; last: string } {
   const next = new Date(`${month}-01T00:00:00Z`);

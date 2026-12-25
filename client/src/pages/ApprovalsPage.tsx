@@ -72,6 +72,11 @@ function Request({ absence: a, typeName, reasonError, decide }: RequestProps) {
           <AbsencePeriod absence={a} />
         </span>
         {a.note && <span className="block preserve-lines">{a.note}</span>}
+        {a.balance && (
+          <span className={a.balance.left < 0 ? 'block balance__left--over' : 'block'}>
+            {t('approvals.uses', { count: a.balance.uses })} {t('approvals.left', { count: a.balance.left })}
+          </span>
+        )}
         <span className="muted block small">
           {t('approvals.asked', { at: formatDateTime(a.createdAt) })}
           {a.supervisorName && ` · ${t('field.supervisorId')}: ${a.supervisorName}`}

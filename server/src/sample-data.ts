@@ -1,6 +1,7 @@
 import { hashPassword } from './auth/password.ts';
 import { addDays, todayIn } from './dates.ts';
 import type { Db } from './db/database.ts';
+import { useBalance } from './services/balances.ts';
 import { saveSettings } from './settings.ts';
 
 /** Public, so never for real use. */
@@ -84,15 +85,28 @@ export async function addSampleData(db: Db, now: Date, timeZone: string, locale:
     // Absences around today, so that the calendar and the approvals have something to show.
     const type = async (name: string) => (await tx.query<{ id: number }>('SELECT id FROM absence_types WHERE name_en = $1', [name])).rows[0]!.id;
     const [annual, other] = [await type('Annual leave'), await type('Other leave')];
-    const add = (person: number, typeId: number, from: number, to: number, note: string, decidedBy: number | null) =>
-      tx.query(
+    await tx.query("UPDATE absence_types SET balance_weekdays = '{1,2,3,4,5,6}' WHERE id = $1", [annual]);
+    const adminId = (await tx.query<{ id: number }>('SELECT user_id AS id FROM employees WHERE id = $1', [ids[0]])).rows[0]!.id;
+    for (const [person, days] of [[1, 30], [2, 30], [3, 12.5], [5, 30], [6, 30]] as const) {
+      await tx.query('INSERT INTO balance_entries (employee_id, type_id, days, note, created_by, created_at) VALUES ($1, $2, $3, $4, $5, $6)', [
+        ids[person],
+        annual,
+        days,
+        locale === 'fi' ? 'Lomavuosi' : 'Leave year',
+        adminId,
+        now,
+      ]);
+    }
+    const add = async (person: number, typeId: number, from: number, to: number, note: string, decidedBy: number | null) => {
+      const absence = { employeeId: ids[person]!, typeId, startDate: addDays(today, from), endDate: addDays(today, to) };
+      const id = await insert(
         `INSERT INTO absences (employee_id, type_id, start_date, end_date, note, status, decided_by, decided_at, created_at)
          VALUES ($1, $2, $3, $4, $5, $6, (SELECT user_id FROM employees WHERE id = $7), $8, $9)`,
         [
-          ids[person],
+          absence.employeeId,
           typeId,
-          addDays(today, from),
-          addDays(today, to),
+          absence.startDate,
+          absence.endDate,
           note,
           decidedBy === null ? 'pending' : 'approved',
           decidedBy === null ? null : ids[decidedBy],
@@ -100,6 +114,10 @@ export async function addSampleData(db: Db, now: Date, timeZone: string, locale:
           now,
         ],
       );
+      if (decidedBy === null) return;
+      const decider = (await tx.query<{ id: number }>('SELECT user_id AS id FROM employees WHERE id = $1', [ids[decidedBy]])).rows[0]!.id;
+      await useBalance(tx, { ...absence, id }, decider, now);
+    };
     await add(2, annual, -2, 4, '', 1);
     await add(6, annual, 3, 9, '', 5);
     await add(1, annual, 6, 12, '', 0);

@@ -11,9 +11,9 @@ if (!base || !['en', 'fi'].includes(locale)) throw new Error('Usage: node script
 const dir = locale === 'en' ? 'docs/screenshots' : 'docs/screenshots/fi';
 const PICTURES = [
   ['people', 'aino', '/employees'],
-  ['person', 'aino', '/employees/3'],
+  ['person', 'aino', '/employees/3', { viewport: { width: 1200, height: 860 } }],
   ['settings', 'aino', '/settings'],
-  ['absences', 'eero', '/absences'],
+  ['absences', 'eero', '/absences', { viewport: { width: 1200, height: 800 } }],
   ['approvals', 'eero', '/approvals'],
   ['home-dark', 'eero', '/', { colorScheme: 'dark' }],
   ['phone-home', 'sofia', '/', { viewport: { width: 390, height: 800 } }],
@@ -39,6 +39,7 @@ try {
     await page.goto(base + path);
     await page.waitForLoadState('networkidle');
     if ((await page.locator('html').getAttribute('lang')) !== locale) throw new Error(`The sample data is not in ${locale}`);
+    if (name === 'person') await page.locator('.balance summary').click();
     await page.screenshot({ path: `${dir}/${name}.png` });
     await context.close();
     console.log(`${dir}/${name}.png`);

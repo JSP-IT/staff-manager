@@ -35,7 +35,9 @@ export function translate(locale: Locale, key: MessageKey, vars?: Record<string,
   const one = `${key}.one`;
   if (amount === 1 && one in en) key = one as MessageKey;
   let s: string = dictionaries[locale][key] ?? en[key] ?? key;
-  if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
+  // Numbers have a decimal comma and a real minus sign in Finnish.
+  const text = (v: string | number) => (typeof v === 'number' ? v.toLocaleString(locale === 'fi' ? 'fi-FI' : 'en-GB', { useGrouping: false }) : v);
+  if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, text(v));
   return s;
 }
 

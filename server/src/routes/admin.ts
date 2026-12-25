@@ -97,7 +97,8 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: AppContext): void
          LEFT JOIN users actor ON actor.id = a.actor_id
          LEFT JOIN employments m ON a.entity = 'employment' AND m.id = a.entity_id
          LEFT JOIN absences absence ON a.entity = 'absence' AND absence.id = a.entity_id
-         LEFT JOIN employees person ON person.id = CASE a.entity WHEN 'employee' THEN a.entity_id ELSE COALESCE(m.employee_id, absence.employee_id) END
+         LEFT JOIN balance_entries balance ON a.entity = 'balance' AND balance.id = a.entity_id
+         LEFT JOIN employees person ON person.id = CASE a.entity WHEN 'employee' THEN a.entity_id ELSE COALESCE(m.employee_id, absence.employee_id, balance.employee_id) END
          LEFT JOIN users target ON a.entity = 'user' AND target.id = a.entity_id
          LEFT JOIN teams team ON a.entity = 'team' AND team.id = a.entity_id
         WHERE $1::bigint IS NULL OR a.id < $1

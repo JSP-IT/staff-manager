@@ -166,6 +166,11 @@ export function decidesAbsences(viewer: Viewer, employee: Pick<EmployeeRecord, '
   return (relation === 'admin' || relation === 'supervisor') && employee.id !== viewer.employeeId;
 }
 
+/** Adding days to a leave balance or taking them away: administrators, but nobody for themselves. */
+export function changesBalances(viewer: Viewer, employee: Pick<EmployeeRecord, 'id'>): boolean {
+  return viewer.role === 'admin' && employee.id !== viewer.employeeId;
+}
+
 /**
  * The first day from which the viewer sees a person's absences, or null for none at all. Administrators and the person
  * see everything. A supervisor does not need what happened years ago, perhaps before they were the supervisor.

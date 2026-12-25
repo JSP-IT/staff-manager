@@ -12,6 +12,7 @@ function start(path: string, who: object | null, answers: Record<string, Body | 
     if (key in answers) return Array.isArray(answers[key]) ? { body: answers[key] } : (answers[key] as Body);
     if (key === 'GET /api/auth/status') return { body: { setupRequired: false, user: who, organizationName: 'Example Ltd' } };
     if (/^GET .*\/absences$/.test(key)) return { body: { items: [], canAdd: true } };
+    if (/^GET .*\/balances$/.test(key)) return { body: { items: [], canChange: false } };
     if (init.method === 'GET') return { body: [] };
     return undefined;
   });
@@ -148,8 +149,8 @@ describe('lists', () => {
 
 describe('absences', () => {
   const types = [
-    { id: 1, nameFi: 'Vuosiloma', nameEn: 'Annual leave', active: true },
-    { id: 2, nameFi: 'Vanha', nameEn: 'Old type', active: false },
+    { id: 1, nameFi: 'Vuosiloma', nameEn: 'Annual leave', active: true, balanceWeekdays: [1, 2, 3, 4, 5, 6] },
+    { id: 2, nameFi: 'Vanha', nameEn: 'Old type', active: false, balanceWeekdays: [] },
   ];
   const absence = {
     id: 5,
@@ -166,7 +167,7 @@ describe('absences', () => {
     version: 3,
     actions: ['cancel'],
   };
-  const request = { ...absence, employeeName: 'Sofia Demola', supervisorName: null, othersAway: ['Leo Testinen'], actions: ['decide'] };
+  const request = { ...absence, employeeName: 'Sofia Demola', supervisorName: null, othersAway: ['Leo Testinen'], actions: ['decide'], balance: { uses: 5, left: -1 } };
   const boss = { ...user, role: 'supervisor' };
 
   it('one day is asked for without a last day, and a type out of use is not offered', async () => {
@@ -198,6 +199,7 @@ describe('absences', () => {
       'POST /api/absences/5/decision': { status: 204 },
     });
     expect(await screen.findByText(/Leo Testinen/)).toBeInTheDocument();
+    expect(screen.getByText('Uses 5 days of the balance. After that, -1 days are left.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Approve: Sofia Demola' }));
     expect(await screen.findByText('Approved: Sofia Demola')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Refuse: Sofia Demola' }));
@@ -209,6 +211,65 @@ describe('absences', () => {
         { decision: 'reject', reason: 'Stocktaking', version: 3 },
       ]),
     );
+  });
+
+  const entry = { id: 1, days: 30, note: 'Year 2027', createdAt: '2026-12-25T10:00:00Z', createdByName: 'Aino Esimerkki', startDate: null, endDate: null };
+  const used = { ...entry, id: 2, days: -4.5, note: '', startDate: '2027-02-01', endDate: '2027-02-05' };
+  const balances = { items: [{ typeId: 1, left: 25.5, waiting: 1, entries: [used, entry] }], canChange: true };
+
+  it('a balance shows what is left, what waits and where it comes from', async () => {
+    start('/absences', user, { 'GET /api/absence-types': types, 'GET /api/employees/30/balances': { body: { ...balances, canChange: false } } });
+    const card = within(await screen.findByRole('region', { name: 'My balances' }));
+    expect(card.getByText('25.5 days left')).toBeInTheDocument();
+    expect(card.getByText('Waiting requests would use 1 day')).toBeInTheDocument();
+    expect(card.getByText('Absence 1 Feb 2027 – 5 Feb 2027')).toBeInTheDocument();
+    expect(card.getByText('Year 2027')).toBeInTheDocument();
+    expect(card.queryByRole('button', { name: 'Change balance' })).not.toBeInTheDocument();
+  });
+
+  it('there is no balance card when no type has a balance', async () => {
+    start('/absences', user);
+    expect(await screen.findByText('No absences.')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'My balances' })).not.toBeInTheDocument();
+  });
+
+  it('a balance is loaded again when a request has been sent', async () => {
+    const { calls } = start('/absences', user, {
+      'GET /api/absence-types': types,
+      'GET /api/employees/30/balances': { body: balances },
+      'POST /api/employees/30/absences': { status: 201, body: { id: 6 } },
+    });
+    const loaded = () => calls.filter((c) => c.url === '/api/employees/30/balances').length;
+    await userEvent.click(await screen.findByRole('button', { name: 'Request absence' }));
+    await userEvent.type(screen.getByLabelText('First day'), '2027-02-01');
+    const before = loaded();
+    await userEvent.click(screen.getByRole('button', { name: 'Send request' }));
+    await waitFor(() => expect(loaded()).toBe(before + 1));
+  });
+
+  it('an administrator takes days away with a decimal comma, and an invalid number is explained', async () => {
+    const { sent } = start('/employees/30', admin, {
+      'GET /api/employees/30': { body: managed },
+      'GET /api/absence-types': types,
+      'GET /api/employees/30/balances': { body: balances },
+      'POST /api/employees/30/balances': { status: 400, body: { error: 'invalid', issues: [{ path: 'days', message: 'invalid_days' }] } },
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Change balance' }));
+    await userEvent.type(screen.getByLabelText('Days'), '−2,5');
+    await userEvent.type(screen.getByLabelText('Explanation'), 'Used before');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/Give whole or half days/)).toBeInTheDocument();
+    expect(sent('POST', '/api/employees/30/balances')).toEqual([{ typeId: 1, days: -2.5, note: 'Used before' }]);
+  });
+
+  it('the days that use the balance are chosen for a type', async () => {
+    const { sent } = start('/settings', admin, { 'GET /api/absence-types': types, 'GET /api/settings': { body: { organizationName: '' } }, 'PUT /api/absence-types/1': { status: 204 } });
+    expect(await screen.findByText('Uses the balance: Mon, Tue, Wed, Thu, Fri, Sat')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Edit: Annual leave' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Saturday' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Sunday' }));
+    await userEvent.click(within(screen.getByRole('region', { name: 'Types of absence' })).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent('PUT', '/api/absence-types/1')).toEqual([{ nameFi: 'Vuosiloma', nameEn: 'Annual leave', active: true, balanceWeekdays: [1, 2, 3, 4, 5, 7] }]));
   });
 
   it('the calendar tells the days in words too, and moves over the end of the year', async () => {

@@ -94,7 +94,23 @@ export const employmentBody = z
   .refine((e) => e.endDate === null || e.endDate >= e.startDate, { path: ['endDate'], message: 'before_start' })
   .refine((e) => e.kind !== 'fixed_term' || e.endDate !== null, { path: ['endDate'], message: 'fixed_term_needs_end' });
 
-export const absenceTypeBody = z.strictObject({ nameFi: line(60, 1), nameEn: line(60, 1), active: z.boolean() });
+export const absenceTypeBody = z.strictObject({
+  nameFi: line(60, 1),
+  nameEn: line(60, 1),
+  active: z.boolean(),
+  /** Days of the week that use the balance, 1 = Monday. Empty: no balance. */
+  balanceWeekdays: z.array(z.int().min(1).max(7)).transform((days) => [...new Set(days)].sort()),
+});
+export const balanceBody = z.strictObject({
+  typeId: id,
+  days: z
+    .number()
+    .min(-366, 'invalid_days')
+    .max(366, 'invalid_days')
+    .multipleOf(0.5, 'invalid_days')
+    .refine((d) => d !== 0, 'invalid_days'),
+  note: line(200, 1),
+});
 
 export const absenceBody = z
   .strictObject({ typeId: id, startDate: date, endDate: date, note: text(500).default('') })
@@ -113,5 +129,6 @@ export const auditQuery = z.strictObject({ before: z.string().regex(/^[1-9]\d{0,
 
 export type CreateEmployee = z.output<typeof createEmployeeBody>;
 export type UpdateEmployee = z.output<typeof updateEmployeeBody>;
+export type BalanceChange = z.output<typeof balanceBody>;
 export type NewAbsence = z.output<typeof absenceBody>;
 export type Employment = z.output<typeof employmentBody>;
