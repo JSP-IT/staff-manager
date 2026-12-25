@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ApiError, api } from '../api/client.ts';
 import { useAuth } from '../auth.tsx';
+import { AbsenceTypesCard } from '../components/AbsenceTypesCard.tsx';
 import { LanguageSwitch } from '../components/Layout.tsx';
 import { Card, ErrorNotice, Field, fieldErrors, Flash, PageHeader, useFlash } from '../components/ui.tsx';
 import { useI18n } from '../i18n/index.tsx';
@@ -34,6 +35,7 @@ export function SettingsPage() {
         </Card>
         <PasswordCard />
         {isAdmin && <OrganizationCard />}
+        {isAdmin && <AbsenceTypesCard />}
       </div>
     </>
   );

@@ -11,6 +11,7 @@ function start(path: string, who: object | null, answers: Record<string, Body | 
     const key = `${init.method} ${url}`;
     if (key in answers) return Array.isArray(answers[key]) ? { body: answers[key] } : (answers[key] as Body);
     if (key === 'GET /api/auth/status') return { body: { setupRequired: false, user: who, organizationName: 'Example Ltd' } };
+    if (/^GET .*\/absences$/.test(key)) return { body: { items: [], canAdd: true } };
     if (init.method === 'GET') return { body: [] };
     return undefined;
   });
@@ -51,13 +52,13 @@ describe('menu and pages by role', () => {
     start('/audit', user, { 'GET /api/employees/30': { body: own } });
     expect(await screen.findByRole('heading', { name: 'Hello, Sofia' })).toBeInTheDocument();
     const menu = within(screen.getByRole('navigation', { name: 'Main menu' }));
-    expect(menu.getAllByRole('link').map((l) => l.textContent)).toEqual(['Home', 'People', 'Teams', 'Settings']);
+    expect(menu.getAllByRole('link').map((l) => l.textContent)).toEqual(['Home', 'People', 'Absences', 'Teams', 'Settings']);
   });
 
   it('an administrator has', async () => {
     start('/', admin);
     const menu = within(await screen.findByRole('navigation', { name: 'Main menu' }));
-    expect(menu.getAllByRole('link').map((l) => l.textContent)).toEqual(['Home', 'People', 'Teams', 'Accounts', 'Audit log', 'Settings']);
+    expect(menu.getAllByRole('link').map((l) => l.textContent)).toEqual(['Home', 'People', 'Absences', 'Approvals', 'Teams', 'Accounts', 'Audit log', 'Settings']);
     expect(await screen.findByText(/not linked to a person/)).toBeInTheDocument();
   });
 });
@@ -142,5 +143,84 @@ describe('lists', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Show older' }));
     expect(await screen.findByText('Deleted (no. 7)')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Show older' })).not.toBeInTheDocument();
+  });
+});
+
+describe('absences', () => {
+  const types = [
+    { id: 1, nameFi: 'Vuosiloma', nameEn: 'Annual leave', active: true },
+    { id: 2, nameFi: 'Vanha', nameEn: 'Old type', active: false },
+  ];
+  const absence = {
+    id: 5,
+    employeeId: 30,
+    typeId: 1,
+    startDate: '2027-02-01',
+    endDate: '2027-02-05',
+    note: 'Skiing',
+    reason: '',
+    status: 'pending',
+    decidedByName: null,
+    decidedAt: null,
+    createdAt: '2026-12-25T10:00:00Z',
+    version: 3,
+    actions: ['cancel'],
+  };
+  const request = { ...absence, employeeName: 'Sofia Demola', supervisorName: null, othersAway: ['Leo Testinen'], actions: ['decide'] };
+  const boss = { ...user, role: 'supervisor' };
+
+  it('one day is asked for without a last day, and a type out of use is not offered', async () => {
+    const { sent } = start('/absences', user, { 'GET /api/absence-types': types, 'POST /api/employees/30/absences': { status: 201, body: { id: 6 } } });
+    await userEvent.click(await screen.findByRole('button', { name: 'Request absence' }));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Annual leave']);
+    await userEvent.type(screen.getByLabelText('First day'), '2027-02-01');
+    await userEvent.click(screen.getByRole('button', { name: 'Send request' }));
+    expect(await screen.findByText('Request sent')).toBeInTheDocument();
+    expect(sent('POST', '/api/employees/30/absences')).toEqual([{ typeId: 1, startDate: '2027-02-01', endDate: '2027-02-01', note: '' }]);
+  });
+
+  it('people cancel their own after a confirmation', async () => {
+    const { sent } = start('/absences', user, {
+      'GET /api/absence-types': types,
+      'GET /api/employees/30/absences': { body: { items: [absence], canAdd: true } },
+      'POST /api/absences/5/cancel': { status: 204 },
+    });
+    expect(await screen.findByText(/\(5 days\)/)).toBeInTheDocument();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel the absence' }));
+    await waitFor(() => expect(sent('POST', '/api/absences/5/cancel')).toEqual([{ version: 3, reason: '' }]));
+  });
+
+  it('a supervisor approves with one press, and refuses with a reason', async () => {
+    const { sent } = start('/approvals', boss, {
+      'GET /api/absence-types': types,
+      'GET /api/absences/pending': [request],
+      'POST /api/absences/5/decision': { status: 204 },
+    });
+    expect(await screen.findByText(/Leo Testinen/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Approve: Sofia Demola' }));
+    expect(await screen.findByText('Approved: Sofia Demola')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Refuse: Sofia Demola' }));
+    await userEvent.type(screen.getByLabelText('Reason'), 'Stocktaking');
+    await userEvent.click(screen.getByRole('button', { name: 'Refuse' }));
+    await waitFor(() =>
+      expect(sent('POST', '/api/absences/5/decision')).toEqual([
+        { decision: 'approve', reason: '', version: 3 },
+        { decision: 'reject', reason: 'Stocktaking', version: 3 },
+      ]),
+    );
+  });
+
+  it('the calendar tells the days in words too, and moves over the end of the year', async () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 31, 12), toFake: ['Date'] });
+    const { calls } = start('/absences', user, {
+      'GET /api/calendar?month=2026-12': [{ employeeId: 31, name: 'Leo Testinen', days: [{ startDate: '2026-12-30', endDate: '2026-12-31' }] }],
+    });
+    const row = await screen.findByRole('row', { name: /Leo Testinen/ });
+    expect(within(row).getAllByRole('cell')).toHaveLength(31);
+    expect(within(row).getAllByText('Away')).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', { name: 'Next month' }));
+    expect(screen.getByText('January 2027')).toBeInTheDocument();
+    await waitFor(() => expect(calls.map((c) => c.url)).toContain('/api/calendar?month=2027-01'));
   });
 });

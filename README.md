@@ -1,12 +1,12 @@
 # JSP-StaffManager
 
-A self-hosted application for a company's people: a directory, employments and teams, where each person sees only what
-they need. In Finnish and English, with PostgreSQL. No paid services, external APIs or telemetry.
+A self-hosted application for a company's people: a directory, employments, teams, and absences with their approval.
+Each person sees only what they need. In Finnish and English, with PostgreSQL. No paid services, external APIs or telemetry.
 
 By JSP-IT Solutions.
 
-> **Status:** under development, and not released yet. Absence requests with approval, leave balances, export and
-> retention, single sign-on and JSP-IT Business Suite come next.
+> **Status:** under development, and not released yet. Leave balances, export and retention, single sign-on and JSP-IT
+> Business Suite come next.
 
 ![The people of a fictitious company with their teams and supervisors](docs/screenshots/people.png)
 
@@ -16,6 +16,9 @@ By JSP-IT Solutions.
 - **Employments:** permanent, fixed-term, on call or trainee, with dates and weekly hours. The database refuses two
   employments at the same time for one person.
 - **Teams and supervisors.** Nobody can end up above their own supervisor.
+- **Absences:** people ask, and their supervisor or an administrator approves or refuses with a reason. The request shows
+  who else of the team is away. The database refuses two absences on the same days.
+- **Calendar** of a month: who of the team is away, without telling why.
 - **Self-service:** people see everything stored about their own employment, and update their own work phone.
 - **Leaving:** archiving hides a person and closes their account at once. An archived person can be deleted for good.
 - **Audit log** of who changed what and when. It cannot be edited, and it does not repeat the values.
@@ -23,8 +26,28 @@ By JSP-IT Solutions.
 
 | | |
 | --- | --- |
-| ![A person with their details and employments](docs/screenshots/person.png) | ![A supervisor's own details and reports in the dark theme](docs/screenshots/home-dark.png) |
-| **A person**, as an administrator sees them | **Home** of a supervisor, dark theme |
+| ![A person with their details, absences and employments](docs/screenshots/person.png) | ![Absence requests with buttons to approve or refuse](docs/screenshots/approvals.png) |
+| **A person**, as an administrator sees them | **Approvals** |
+| ![Own absences and the calendar of the team](docs/screenshots/absences.png) | ![Settings with the types of absence](docs/screenshots/settings.png) |
+| **Absences** and who is away | **Settings** |
+| ![A supervisor's home page in the dark theme](docs/screenshots/home-dark.png) | <img src="docs/screenshots/phone-absences.png" alt="Absences on a phone" width="300"> |
+| **Dark theme** | **Phone** |
+
+<details>
+<summary>Kuvat suomeksi (in Finnish)</summary>
+
+| | |
+| --- | --- |
+| ![Henkilöhakemisto](docs/screenshots/fi/people.png) | ![Henkilön tiedot, poissaolot ja työsuhteet](docs/screenshots/fi/person.png) |
+| **Henkilöt** | **Henkilö**, kuten ylläpitäjä hänet näkee |
+| ![Poissaolohakemukset, jotka odottavat päätöstä](docs/screenshots/fi/approvals.png) | ![Omat poissaolot ja tiimin kalenteri](docs/screenshots/fi/absences.png) |
+| **Hyväksynnät** | **Poissaolot** ja ketkä ovat poissa |
+| ![Asetukset ja poissaolojen lajit](docs/screenshots/fi/settings.png) | ![Esihenkilön etusivu tummalla teemalla](docs/screenshots/fi/home-dark.png) |
+| **Asetukset** | **Tumma teema** |
+
+<img src="docs/screenshots/fi/phone-home.png" alt="Etusivu puhelimella" width="300"> <img src="docs/screenshots/fi/phone-absences.png" alt="Poissaolot puhelimella" width="300">
+
+</details>
 
 JSP-StaffManager stores the information that you enter. It does not calculate pay or check that employments follow the
 law or a collective agreement. For the task lists of a new employee's first days, see
@@ -49,7 +72,7 @@ that right away. Then:
 2. **People:** add the people with their teams and supervisors, and their employments.
 3. **Accounts:** add an account for each person who signs in, and choose it in the details of the person.
 
-To try the application with an invented company, set `SAMPLE_DATA=true` in `.env` before the first start. Sign in as
+To try the application with an invented company, set `SAMPLE_DATA=en` (or `fi` for Finnish) in `.env` before the first start. Sign in as
 `aino@example.com` (administrator), `eero@example.com` (supervisor) or `sofia@example.com` (employee) with the password
 `sample-password`. The password is public, so never use the sample data for real work.
 
@@ -60,6 +83,8 @@ To try the application with an invented company, set `SAMPLE_DATA=true` in `.env
 | Name, job title, team, supervisor, work contact details | sees | sees, changes the phone | sees | changes |
 | Employee number | – | sees | sees | changes |
 | Employments | – | all of them | the one in force, or the next | changes |
+| Absences: type, days, note and decision | – | sees, asks, cancels | this and last year, decides | sees, decides |
+| Approved days away, without the type | own team | sees | sees | sees |
 | Account and role | – | own role | – | changes |
 | Archived people | – | – | – | restores and deletes |
 | Audit log | – | – | – | reads |
@@ -67,6 +92,23 @@ To try the application with an invented company, set `SAMPLE_DATA=true` in `.env
 A supervisor is the person's own one in the directory, and their account needs the role *Supervisor*. The server checks
 permissions from the current account for every request, so a change of a role or a supervisor works at once. A person
 that someone may not see looks the same as one that does not exist.
+
+## Absences
+
+| Status | Who can do what |
+| --- | --- |
+| **Waiting** | The supervisor or an administrator approves or refuses. The person can cancel. |
+| **Approved** | The person can cancel until the first day. After that, the supervisor or an administrator can, with a reason. |
+| **Refused, cancelled** | Nothing more. The person can make a new request for the same days. |
+
+- **Nobody decides on their own absence**, not even an administrator. Someone who is the only administrator and has no
+  supervisor needs another administrator for it.
+- An absence that a supervisor or an administrator adds for another person, for example for someone without an account,
+  is approved at once.
+- An absence is in whole days. Administrators choose the types in the settings.
+- **There is no type for illness, and the application is not meant for health information.** Do not add one, and do not
+  write about health in the notes.
+- The application does not calculate how much leave someone has earned by law.
 
 ## Configuration
 
@@ -79,7 +121,7 @@ that someone may not see looks the same as one that does not exist.
 | `COOKIE_SECURE` | `false` | `true` when the application is served over HTTPS. |
 | `TRUST_PROXY` | `false` | `true` behind exactly one reverse proxy that sets `X-Forwarded-For`. |
 | `TIME_ZONE` | `Europe/Helsinki` | Decides what day it is, for employments in force. |
-| `SAMPLE_DATA` | `false` | Adds the invented company to an empty database. |
+| `SAMPLE_DATA` | `false` | `en` or `fi` adds the invented company to an empty database. |
 
 Without Compose, the server also reads `DATABASE_URL` (`postgres://user:password@host:5432/name`) or `DATABASE_URL_FILE`
 with the path of a file that has it, `HOST`, `CLIENT_DIR`, `SESSION_IDLE_MINUTES` (480), `SESSION_MAX_HOURS` (168) and
@@ -95,7 +137,7 @@ Employee records are personal data, and the organisation that uses the applicati
   other fields either.
 - **No outbound connections.** The data stays in your PostgreSQL.
 - **Logs** have no names, addresses, searches or passwords. The audit log keeps numbers and field names, not values.
-- **Deleting** a person removes their record and employments. The account stays closed, with its name and email address,
+- **Deleting** a person removes their record, employments and absences. The account stays closed, with its name and email address,
   until deleting accounts arrives with the retention settings. Old backups keep the data until you delete them.
 - Tell your people what you store and why, and agree on how long. Nothing is deleted automatically yet.
 

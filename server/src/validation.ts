@@ -15,6 +15,18 @@ const line = (max: number, min = 0) =>
         .regex(/^\P{Cc}*$/u, 'invalid_characters'),
     );
 
+/** Free text, where line breaks are allowed. */
+const text = (max: number) =>
+  z
+    .string()
+    .transform((s) => s.normalize('NFC').replace(/\r\n?/g, '\n').trim())
+    .pipe(
+      z
+        .string()
+        .max(max, 'too_long')
+        .regex(/^[\P{Cc}\n]*$/u, 'invalid_characters'),
+    );
+
 const email = z
   .string()
   .transform((s) => s.normalize('NFC').trim().toLowerCase())
@@ -82,8 +94,24 @@ export const employmentBody = z
   .refine((e) => e.endDate === null || e.endDate >= e.startDate, { path: ['endDate'], message: 'before_start' })
   .refine((e) => e.kind !== 'fixed_term' || e.endDate !== null, { path: ['endDate'], message: 'fixed_term_needs_end' });
 
+export const absenceTypeBody = z.strictObject({ nameFi: line(60, 1), nameEn: line(60, 1), active: z.boolean() });
+
+export const absenceBody = z
+  .strictObject({ typeId: id, startDate: date, endDate: date, note: text(500).default('') })
+  .refine((a) => a.endDate >= a.startDate, { path: ['endDate'], message: 'before_start' });
+export const decisionBody = z
+  .strictObject({ decision: z.enum(['approve', 'reject']), reason: text(500).default(''), version: z.int().positive() })
+  .refine((d) => d.decision === 'approve' || d.reason !== '', { path: ['reason'], message: 'required' });
+export const cancelBody = z.strictObject({ reason: text(500).default(''), version: z.int().positive() });
+
+export const calendarQuery = z.strictObject({
+  month: z.string().regex(/^(19|20|21)\d\d-(0[1-9]|1[0-2])$/),
+  teamId: z.string().regex(/^[1-9]\d{0,15}$/).transform(Number).optional(),
+});
+
 export const auditQuery = z.strictObject({ before: z.string().regex(/^[1-9]\d{0,15}$/).transform(Number).optional() });
 
 export type CreateEmployee = z.output<typeof createEmployeeBody>;
 export type UpdateEmployee = z.output<typeof updateEmployeeBody>;
+export type NewAbsence = z.output<typeof absenceBody>;
 export type Employment = z.output<typeof employmentBody>;

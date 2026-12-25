@@ -142,3 +142,43 @@ export function editableFields(relation: Relation): EmployeeField[] {
   if (relation === 'self') return ['workPhone'];
   return [];
 }
+
+export type AbsenceStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+
+export interface AbsenceRecord {
+  id: number;
+  employeeId: number;
+  typeId: number;
+  startDate: string;
+  endDate: string;
+  note: string;
+  reason: string;
+  status: AbsenceStatus;
+  decidedByName: string | null;
+  decidedAt: Date | null;
+  createdAt: Date;
+  version: number;
+}
+
+/** Approving, refusing and cancelling: the person's supervisor or an administrator, but nobody for themselves. */
+export function decidesAbsences(viewer: Viewer, employee: Pick<EmployeeRecord, 'id' | 'supervisorId'>): boolean {
+  const relation = relationTo(viewer, employee);
+  return (relation === 'admin' || relation === 'supervisor') && employee.id !== viewer.employeeId;
+}
+
+/**
+ * The first day from which the viewer sees a person's absences, or null for none at all. Administrators and the person
+ * see everything. A supervisor does not need what happened years ago, perhaps before they were the supervisor.
+ */
+export function absencesVisibleFrom(relation: Relation, today: string): string | null {
+  if (relation === 'colleague') return null;
+  return relation === 'supervisor' ? `${Number(today.slice(0, 4)) - 1}-01-01` : '0001-01-01';
+}
+
+/** What the viewer may do to an absence. The person may cancel their own until it begins. */
+export function absenceActions(viewer: Viewer, employee: Pick<EmployeeRecord, 'id' | 'supervisorId'>, absence: AbsenceRecord, today: string): ('decide' | 'cancel')[] {
+  const decides = decidesAbsences(viewer, employee);
+  if (absence.status === 'pending') return [...(decides ? ['decide' as const] : []), ...(employee.id === viewer.employeeId ? ['cancel' as const] : [])];
+  if (absence.status !== 'approved') return [];
+  return decides || (employee.id === viewer.employeeId && absence.startDate > today) ? ['cancel'] : [];
+}

@@ -133,7 +133,7 @@ export class EmployeeService {
 
   /**
    * Hides a person who has left from everyone but administrators, and closes their account. The people they supervised
-   * are left without a supervisor, so that the choice of a new one is made by someone.
+   * are left without a supervisor, so that the choice of a new one is made by someone. Open requests are cancelled.
    */
   async archive(viewer: Viewer, id: number): Promise<void> {
     const now = this.ctx.now();
@@ -147,6 +147,11 @@ export class EmployeeService {
         'UPDATE employees SET supervisor_id = NULL, updated_at = $2, version = version + 1 WHERE supervisor_id = $1 RETURNING id',
         [id, now],
       );
+      const requests = await tx.query<{ id: number }>(
+        "UPDATE absences SET status = 'cancelled', decided_by = $2, decided_at = $3, version = version + 1 WHERE employee_id = $1 AND status = 'pending' RETURNING id",
+        [id, viewer.userId, now],
+      );
+      for (const r of requests.rows) await audit(tx, now, { actorId: viewer.userId, action: 'absence.cancel', entity: 'absence', entityId: r.id });
       if (employee.userId !== null) {
         await requireAnotherAdmin(tx, employee.userId);
         await tx.query('UPDATE users SET disabled = true, updated_at = $2 WHERE id = $1', [employee.userId, now]);
@@ -229,7 +234,7 @@ export class EmployeeService {
   }
 
   /** The employee, if the viewer may see them. One they may not see looks the same as one that does not exist. */
-  private async load(db: Queryable, viewer: Viewer, id: number, lock = false): Promise<EmployeeRecord> {
+  async load(db: Queryable, viewer: Viewer, id: number, lock = false): Promise<EmployeeRecord> {
     const { rows } = await db.query<EmployeeRecord>(`${SELECT} WHERE e.id = $1${lock ? ' FOR UPDATE OF e' : ''}`, [id]);
     const employee = rows[0];
     if (!employee || !canSee(relationTo(viewer, employee), employee)) throw notFound('Employee');
