@@ -1,0 +1,80 @@
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { api, UNAUTHENTICATED_EVENT } from './api/client.ts';
+import type { AuthStatus, Locale, User } from './api/types.ts';
+import { useI18n } from './i18n/index.tsx';
+
+interface Auth {
+  status: AuthStatus | null;
+  user: User | null;
+  /** The server could not be reached, so nobody knows whether there is a session. */
+  failed: boolean;
+  sessionExpired: boolean;
+  refresh: () => Promise<void>;
+  signOut: () => Promise<void>;
+  setLocale: (l: Locale) => Promise<void>;
+  isAdmin: boolean;
+}
+
+const AuthContext = createContext<Auth | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [status, setStatus] = useState<AuthStatus | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const { setLocale: setUiLocale } = useI18n();
+
+  const refresh = useCallback(async () => {
+    try {
+      const s = await api.get<AuthStatus>('/api/auth/status');
+      setStatus(s);
+      setFailed(false);
+      if (s.user) {
+        setSessionExpired(false);
+        setUiLocale(s.user.locale);
+      }
+    } catch {
+      setFailed(true);
+    }
+  }, [setUiLocale]);
+
+  useEffect(() => {
+    void refresh();
+    const onExpired = () => {
+      setSessionExpired(true);
+      setStatus((s) => (s ? { ...s, user: null } : s));
+    };
+    window.addEventListener(UNAUTHENTICATED_EVENT, onExpired);
+    return () => window.removeEventListener(UNAUTHENTICATED_EVENT, onExpired);
+  }, [refresh]);
+
+  /** Leaves the pages only when the server has ended the session, so that nobody walks away from an open one. */
+  const signOut = useCallback(async () => {
+    await api.post('/api/auth/logout');
+    setSessionExpired(false);
+    setStatus((s) => (s ? { ...s, user: null } : s));
+  }, []);
+
+  const user = status?.user ?? null;
+  const signedIn = user !== null;
+  const setLocale = useCallback(
+    async (l: Locale) => {
+      setUiLocale(l);
+      if (!signedIn) return;
+      setStatus((s) => (s?.user ? { ...s, user: { ...s.user, locale: l } } : s));
+      await api.patch('/api/me', { locale: l }).catch(() => undefined);
+    },
+    [signedIn, setUiLocale],
+  );
+
+  return (
+    <AuthContext.Provider value={{ status, user, failed, sessionExpired, refresh, signOut, setLocale, isAdmin: user?.role === 'admin' }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth(): Auth {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
+  return ctx;
+}

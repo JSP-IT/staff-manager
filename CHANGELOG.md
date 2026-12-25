@@ -1,0 +1,18 @@
+# Changelog
+
+All notable changes to this project are documented in this file. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Employee directory with teams and supervisors, and employments with dates, type and weekly hours.
+- Roles for employees, supervisors and administrators, checked on the server for every request.
+- Self-service: own details, own employments and changing the own work phone.
+- Archiving, restoring and deleting a person.
+- Accounts with passwords, and an audit log that cannot be edited.
+- Finnish and English, light and dark theme, a Docker image, Compose with PostgreSQL, and sample data.
+
+[Unreleased]: https://github.com/JSP-IT/staff-manager/commits/main

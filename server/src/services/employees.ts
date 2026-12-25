@@ -1,0 +1,289 @@
+import { audit } from '../audit.ts';
+import { deleteUserSessions } from '../auth/sessions.ts';
+import { violatedConstraint, type Queryable } from '../db/database.ts';
+import { conflict, forbidden, HttpError, notFound } from '../errors.ts';
+import type { AppContext } from '../http.ts';
+import {
+  canSee,
+  EMPLOYEE_FIELDS,
+  editableFields,
+  relationTo,
+  visibleEmployee,
+  visibleEmployments,
+  type EmployeeField,
+  type EmployeeRecord,
+  type EmploymentRecord,
+  type Viewer,
+  type VisibleEmployee,
+} from '../policy.ts';
+import type { CreateEmployee, Employment, UpdateEmployee } from '../validation.ts';
+
+const SELECT = `
+  SELECT e.id, e.user_id AS "userId", e.name, e.employee_number AS "employeeNumber", e.job_title AS "jobTitle",
+         e.work_email AS "workEmail", e.work_phone AS "workPhone", e.team_id AS "teamId", t.name AS "teamName",
+         e.supervisor_id AS "supervisorId", s.name AS "supervisorName", e.archived_at AS "archivedAt", e.version
+    FROM employees e
+    LEFT JOIN teams t ON t.id = e.team_id
+    LEFT JOIN employees s ON s.id = e.supervisor_id AND s.archived_at IS NULL`;
+
+const COLUMN: Record<EmployeeField, string> = {
+  name: 'name',
+  employeeNumber: 'employee_number',
+  jobTitle: 'job_title',
+  workEmail: 'work_email',
+  workPhone: 'work_phone',
+  teamId: 'team_id',
+  supervisorId: 'supervisor_id',
+  userId: 'user_id',
+};
+
+/**
+ * Serialises changes to who supervises whom, so that two changes at the same time cannot make a circle or leave
+ * someone under an archived supervisor. Taken before any row is locked, so that two changes never wait for each other.
+ */
+const SUPERVISOR_LOCK = 4_215_079;
+const lockSupervisors = (tx: Queryable) => tx.query('SELECT pg_advisory_xact_lock($1)', [SUPERVISOR_LOCK]);
+
+export interface EmployeeDetails extends VisibleEmployee {
+  /** Null when the viewer may not see employments. */
+  employments: EmploymentRecord[] | null;
+}
+
+export class EmployeeService {
+  private readonly ctx: AppContext;
+
+  constructor(ctx: AppContext) {
+    this.ctx = ctx;
+  }
+
+  async list(viewer: Viewer, filter: { q: string; teamId?: number | undefined; scope: 'all' | 'reports' | 'archived' }): Promise<VisibleEmployee[]> {
+    if (filter.scope === 'archived' && viewer.role !== 'admin') throw forbidden();
+    const where = [filter.scope === 'archived' ? 'e.archived_at IS NOT NULL' : 'e.archived_at IS NULL'];
+    const values: unknown[] = [];
+    if (filter.q.trim()) {
+      values.push(`%${filter.q.trim().replace(/[\\%_]/g, '\\$&')}%`);
+      where.push(`(e.name ILIKE $${values.length} OR e.job_title ILIKE $${values.length})`);
+    }
+    if (filter.teamId) {
+      values.push(filter.teamId);
+      where.push(`e.team_id = $${values.length}`);
+    }
+    if (filter.scope === 'reports') {
+      values.push(viewer.employeeId ?? 0);
+      where.push(`e.supervisor_id = $${values.length}`);
+    }
+    const { rows } = await this.ctx.db.query<EmployeeRecord>(`${SELECT} WHERE ${where.join(' AND ')} ORDER BY lower(e.name), e.id`, values);
+    return rows
+      .map((e) => ({ e, relation: relationTo(viewer, e) }))
+      .filter(({ e, relation }) => canSee(relation, e))
+      .map(({ e, relation }) => visibleEmployee(e, relation));
+  }
+
+  async get(viewer: Viewer, id: number): Promise<EmployeeDetails> {
+    const employee = await this.load(this.ctx.db, viewer, id);
+    const relation = relationTo(viewer, employee);
+    const { rows } = await this.ctx.db.query<EmploymentRecord>(
+      `SELECT id, kind, start_date AS "startDate", end_date AS "endDate", weekly_hours AS "weeklyHours"
+         FROM employments WHERE employee_id = $1 ORDER BY start_date DESC`,
+      [id],
+    );
+    return { ...visibleEmployee(employee, relation), employments: visibleEmployments(rows, relation, this.ctx.today()) };
+  }
+
+  async create(viewer: Viewer, body: CreateEmployee): Promise<number> {
+    const now = this.ctx.now();
+    return this.write(async (tx) => {
+      if (body.supervisorId) await lockSupervisors(tx);
+      await this.checkLinks(tx, null, body);
+      const { rows } = await tx.query<{ id: number }>(
+        `INSERT INTO employees (name, employee_number, job_title, work_email, work_phone, team_id, supervisor_id, user_id, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9) RETURNING id`,
+        [...EMPLOYEE_FIELDS.map((f) => body[f]), now],
+      );
+      const id = rows[0]!.id;
+      await audit(tx, now, { actorId: viewer.userId, action: 'employee.create', entity: 'employee', entityId: id });
+      return id;
+    });
+  }
+
+  /** Changes the given fields. A field that the viewer may not change refuses the whole request. */
+  async update(viewer: Viewer, id: number, body: UpdateEmployee): Promise<void> {
+    const now = this.ctx.now();
+    await this.write(async (tx) => {
+      if (body.supervisorId) await lockSupervisors(tx);
+      const employee = await this.load(tx, viewer, id, true);
+      const allowed = editableFields(relationTo(viewer, employee));
+      const given = EMPLOYEE_FIELDS.filter((f) => body[f] !== undefined);
+      if (allowed.length === 0 || given.some((f) => !allowed.includes(f))) throw forbidden();
+      if (employee.version !== body.version) {
+        throw conflict('Someone else changed this person in the meantime. Reload the page and try again.', 'changed');
+      }
+      const changed = given.filter((f) => body[f] !== employee[f]);
+      if (changed.length === 0) return;
+      await this.checkLinks(tx, id, body);
+      const sets = changed.map((f, i) => `${COLUMN[f]} = $${i + 3}`);
+      await tx.query(`UPDATE employees SET ${sets.join(', ')}, version = version + 1, updated_at = $2 WHERE id = $1`, [
+        id,
+        now,
+        ...changed.map((f) => body[f]),
+      ]);
+      await audit(tx, now, { actorId: viewer.userId, action: 'employee.update', entity: 'employee', entityId: id, fields: changed });
+    });
+  }
+
+  /**
+   * Hides a person who has left from everyone but administrators, and closes their account. The people they supervised
+   * are left without a supervisor, so that the choice of a new one is made by someone.
+   */
+  async archive(viewer: Viewer, id: number): Promise<void> {
+    const now = this.ctx.now();
+    await this.write(async (tx) => {
+      await lockSupervisors(tx);
+      const employee = await this.load(tx, viewer, id, true);
+      if (employee.archivedAt) return;
+      if (employee.userId === viewer.userId) throw conflict('You cannot archive yourself', 'own_record');
+      await tx.query('UPDATE employees SET archived_at = $2, updated_at = $2, version = version + 1 WHERE id = $1', [id, now]);
+      const reports = await tx.query<{ id: number }>(
+        'UPDATE employees SET supervisor_id = NULL, updated_at = $2, version = version + 1 WHERE supervisor_id = $1 RETURNING id',
+        [id, now],
+      );
+      if (employee.userId !== null) {
+        await requireAnotherAdmin(tx, employee.userId);
+        await tx.query('UPDATE users SET disabled = true, updated_at = $2 WHERE id = $1', [employee.userId, now]);
+        await deleteUserSessions(tx, employee.userId);
+        await audit(tx, now, { actorId: viewer.userId, action: 'user.update', entity: 'user', entityId: employee.userId, fields: ['disabled'] });
+      }
+      await audit(tx, now, { actorId: viewer.userId, action: 'employee.archive', entity: 'employee', entityId: id });
+      for (const r of reports.rows) {
+        await audit(tx, now, { actorId: viewer.userId, action: 'employee.update', entity: 'employee', entityId: r.id, fields: ['supervisorId'] });
+      }
+    });
+  }
+
+  /** Brings an archived person back. Their account stays closed until an administrator opens it. */
+  async restore(viewer: Viewer, id: number): Promise<void> {
+    const now = this.ctx.now();
+    await this.write(async (tx) => {
+      const employee = await this.load(tx, viewer, id, true);
+      if (!employee.archivedAt) return;
+      await tx.query('UPDATE employees SET archived_at = NULL, updated_at = $2, version = version + 1 WHERE id = $1', [id, now]);
+      await audit(tx, now, { actorId: viewer.userId, action: 'employee.restore', entity: 'employee', entityId: id });
+    });
+  }
+
+  /** Deletes an archived person and their employments for good. The audit log keeps only the id. */
+  async remove(viewer: Viewer, id: number): Promise<void> {
+    await this.write(async (tx) => {
+      const employee = await this.load(tx, viewer, id, true);
+      if (!employee.archivedAt) throw conflict('Archive the person first', 'not_archived');
+      await tx.query('DELETE FROM employees WHERE id = $1', [id]);
+      await audit(tx, this.ctx.now(), { actorId: viewer.userId, action: 'employee.delete', entity: 'employee', entityId: id });
+    });
+  }
+
+  async addEmployment(viewer: Viewer, employeeId: number, body: Employment): Promise<number> {
+    const now = this.ctx.now();
+    return this.write(async (tx) => {
+      await this.load(tx, viewer, employeeId, true);
+      const { rows } = await tx.query<{ id: number }>(
+        `INSERT INTO employments (employee_id, kind, start_date, end_date, weekly_hours, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $6) RETURNING id`,
+        [employeeId, body.kind, body.startDate, body.endDate, body.weeklyHours, now],
+      );
+      await audit(tx, now, { actorId: viewer.userId, action: 'employment.create', entity: 'employment', entityId: rows[0]!.id });
+      return rows[0]!.id;
+    });
+  }
+
+  async updateEmployment(viewer: Viewer, id: number, body: Employment): Promise<void> {
+    const now = this.ctx.now();
+    await this.write(async (tx) => {
+      const { rows } = await tx.query<EmploymentRecord>(
+        `SELECT id, kind, start_date AS "startDate", end_date AS "endDate", weekly_hours AS "weeklyHours"
+           FROM employments WHERE id = $1 FOR UPDATE`,
+        [id],
+      );
+      const old = rows[0];
+      if (!old) throw notFound('Employment');
+      const fields = (['kind', 'startDate', 'endDate', 'weeklyHours'] as const).filter((f) => old[f] !== body[f]);
+      if (fields.length === 0) return;
+      await tx.query('UPDATE employments SET kind = $2, start_date = $3, end_date = $4, weekly_hours = $5, updated_at = $6 WHERE id = $1', [
+        id,
+        body.kind,
+        body.startDate,
+        body.endDate,
+        body.weeklyHours,
+        now,
+      ]);
+      await audit(tx, now, { actorId: viewer.userId, action: 'employment.update', entity: 'employment', entityId: id, fields });
+    });
+  }
+
+  /** For an employment that was entered by mistake. One that ends gets an end date instead. */
+  async removeEmployment(viewer: Viewer, id: number): Promise<void> {
+    await this.write(async (tx) => {
+      const { rowCount } = await tx.query('DELETE FROM employments WHERE id = $1', [id]);
+      if (!rowCount) throw notFound('Employment');
+      await audit(tx, this.ctx.now(), { actorId: viewer.userId, action: 'employment.delete', entity: 'employment', entityId: id });
+    });
+  }
+
+  /** The employee, if the viewer may see them. One they may not see looks the same as one that does not exist. */
+  private async load(db: Queryable, viewer: Viewer, id: number, lock = false): Promise<EmployeeRecord> {
+    const { rows } = await db.query<EmployeeRecord>(`${SELECT} WHERE e.id = $1${lock ? ' FOR UPDATE OF e' : ''}`, [id]);
+    const employee = rows[0];
+    if (!employee || !canSee(relationTo(viewer, employee), employee)) throw notFound('Employee');
+    return employee;
+  }
+
+  /** The team, the supervisor and the account must exist, and nobody may end up as their own supervisor in a chain. */
+  private async checkLinks(tx: Queryable, id: number | null, body: Partial<CreateEmployee>): Promise<void> {
+    if (body.teamId && !(await exists(tx, 'SELECT 1 FROM teams WHERE id = $1', body.teamId))) throw notFound('Team');
+    if (body.userId && !(await exists(tx, 'SELECT 1 FROM users WHERE id = $1', body.userId))) throw notFound('User');
+    if (!body.supervisorId) return;
+    if (!(await exists(tx, 'SELECT 1 FROM employees WHERE id = $1 AND archived_at IS NULL', body.supervisorId))) throw notFound('Supervisor');
+    if (id === null) return;
+    const { rows } = await tx.query(
+      `WITH RECURSIVE above (id) AS (
+         SELECT $1::bigint UNION SELECT e.supervisor_id FROM employees e JOIN above a ON e.id = a.id WHERE e.supervisor_id IS NOT NULL
+       ) SELECT 1 FROM above WHERE id = $2`,
+      [body.supervisorId, id],
+    );
+    if (rows.length > 0) throw conflict('A person cannot be above their own supervisor', 'supervisor_circle');
+  }
+
+  private async write<T>(fn: (tx: Queryable) => Promise<T>): Promise<T> {
+    try {
+      return await this.ctx.db.transaction(fn);
+    } catch (err) {
+      switch (violatedConstraint(err)) {
+        case 'employees_number_unique':
+          throw conflict('Another person has this employee number', 'number_taken');
+        case 'employees_user_unique':
+          throw conflict('This account belongs to another person', 'user_taken');
+        case 'employments_no_overlap':
+          throw conflict('The person has another employment at the same time', 'employment_overlap');
+        default:
+          throw err;
+      }
+    }
+  }
+}
+
+async function exists(tx: Queryable, sql: string, id: number): Promise<boolean> {
+  return (await tx.query(sql, [id])).rows.length > 0;
+}
+
+const ADMIN_LOCK = 4_215_081;
+
+/**
+ * Refuses a change that would leave the application without an administrator who can sign in. Call it before the
+ * account is locked or changed: it makes such changes wait for each other.
+ */
+export async function requireAnotherAdmin(tx: Queryable, userId: number): Promise<void> {
+  await tx.query('SELECT pg_advisory_xact_lock($1)', [ADMIN_LOCK]);
+  const { rows } = await tx.query<{ id: number }>("SELECT id FROM users WHERE role = 'admin' AND NOT disabled LIMIT 2");
+  if (rows.length === 1 && rows[0]!.id === userId) {
+    throw new HttpError(409, 'At least one active administrator is required', 'last_admin');
+  }
+}
