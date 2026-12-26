@@ -529,6 +529,7 @@ a:hover {
 }
 .page-header__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -553,9 +554,11 @@ a:hover {
   font-weight: 500;
 }
 
+/* A table that is too wide scrolls here, not the page. The position keeps its hidden texts inside too. */
 .table-card {
+  position: relative;
   padding: 0;
-  overflow: hidden;
+  overflow: auto;
 }
 .table-card .card__header {
   margin: 0;
@@ -996,6 +999,9 @@ fieldset:disabled textarea {
   justify-content: flex-end;
   flex-wrap: wrap;
 }
+.table__email {
+  overflow-wrap: anywhere;
+}
 .table select {
   min-height: 34px;
   padding: 4px 8px;
@@ -1005,7 +1011,15 @@ fieldset:disabled textarea {
   color: var(--muted);
 }
 
+.table .inline-form {
+  flex-wrap: wrap;
+}
+
 @media (max-width: 760px) {
+  .table--responsive,
+  .table--responsive tbody {
+    display: block;
+  }
   .table--responsive thead {
     position: absolute;
     width: 1px;
@@ -1026,6 +1040,17 @@ fieldset:disabled textarea {
     padding: 2px 0;
     border: 0;
     text-align: right;
+    overflow-wrap: anywhere;
+  }
+  /* The label on the left, and everything in the cell under each other on the right. */
+  .table--responsive td[data-label] {
+    display: grid;
+    grid-template-columns: fit-content(40%) minmax(0, 1fr);
+    gap: 2px 12px;
+  }
+  .table--responsive td[data-label] > * {
+    grid-column: 2;
+    justify-self: end;
   }
   .table--responsive td::before {
     content: attr(data-label);
@@ -1290,6 +1315,14 @@ fieldset:disabled textarea {
 }
 .calendar__tools select {
   width: auto;
+}
+@media (max-width: 380px) {
+  .calendar__tools {
+    flex-wrap: wrap;
+  }
+  .calendar__tools select {
+    flex: 1 0 100%;
+  }
 }
 .calendar__month {
   min-width: 7.5em;
