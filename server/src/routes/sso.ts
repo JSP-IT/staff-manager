@@ -27,7 +27,7 @@ export function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): void {
 
   /**
    * OpenID Connect Back-Channel Logout: the provider tells that a person has signed out somewhere else, such as on the
-   * dashboard of JSP-IT Business Suite. The signed token is the authorization, so this reads no cookie and needs no
+   * dashboard of Business Suite. The signed token is the authorization, so this reads no cookie and needs no
    * CSRF header.
    */
   app.register(async (scope) => {
@@ -70,7 +70,7 @@ export function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): void {
 
   app.get('/auth/oidc/error.css', async (_req, reply) => reply.type('text/css; charset=utf-8').send(SSO_ERROR_CSS));
 
-  /** `next` is the page to open after the sign-in, and `lang` (`fi` or `en`, else ignored) the language chosen in JSP-IT Business Suite. */
+  /** `next` is the page to open after the sign-in, and `lang` (`fi` or `en`, else ignored) the language chosen in Business Suite. */
   app.get('/auth/oidc/login', async (req, reply) => {
     const query = req.query as { next?: unknown; lang?: unknown };
     const lang = safeLang(query.lang);

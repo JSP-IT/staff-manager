@@ -1,4 +1,4 @@
-// Signing out anywhere in JSP-IT Business Suite ends the application's own sessions: OpenID Connect Back-Channel Logout
+// Signing out anywhere in Business Suite ends the application's own sessions: OpenID Connect Back-Channel Logout
 // (integration contract, "Sign-out from Keycloak").
 import { describe, expect, it } from 'vitest';
 import { world } from './helpers.ts';

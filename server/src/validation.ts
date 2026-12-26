@@ -133,7 +133,7 @@ export const retentionBody = z.strictObject({ archivedYears: years, absenceYears
 
 export const auditQuery = z.strictObject({ before: z.string().regex(/^[1-9]\d{0,15}$/).transform(Number).optional() });
 
-// Requests of JSP-IT Business Suite. A parameter that a later version of the contract adds is not an error.
+// Requests of Business Suite. A parameter that a later version of the contract adds is not an error.
 const tz = z
   .string()
   .max(64)

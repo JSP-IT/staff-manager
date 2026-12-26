@@ -24,7 +24,7 @@ export interface AuthStatus {
   /** The page goes to single sign-on by itself. */
   ssoAuto?: boolean;
   signedOut?: boolean;
-  /** Address of the JSP-IT Business Suite dashboard. */
+  /** Address of the Business Suite dashboard. */
   suiteUrl: string | null;
   suiteBar?: boolean;
   /** Whether the person can change a password here. */

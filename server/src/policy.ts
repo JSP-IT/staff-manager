@@ -9,7 +9,7 @@ export type Role = (typeof ROLES)[number];
 
 /**
  * `public`: no sign-in. A role: a session of an account with at least that role. `suite` and `suiteAdmin`: an access
- * token of the single sign-on provider for JSP-IT Business Suite, with any role or with the administrator's.
+ * token of the single sign-on provider for Business Suite, with any role or with the administrator's.
  */
 export type Access = 'public' | Role | 'suite' | 'suiteAdmin';
 

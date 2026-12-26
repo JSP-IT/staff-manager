@@ -1,4 +1,4 @@
-/* JSP-StaffManager – design tokens, layout and components. No inline styles (CSP: style-src 'self'). */
+/* Staff Manager – design tokens, layout and components. No inline styles (CSP: style-src 'self'). */
 
 :root {
   --font: 'Segoe UI', 'Inter', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;

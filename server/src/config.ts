@@ -27,7 +27,7 @@ export interface Config {
   oidc: OidcConfig | null;
   /** Whether people can sign in with a password. */
   localLogin: boolean;
-  /** Address of the JSP-IT Business Suite dashboard, and the one for calls from this server. */
+  /** Address of the Business Suite dashboard, and the one for calls from this server. */
   suiteUrl: string | null;
   suiteInternalUrl: string | null;
   /** No outbound connections at all. */
@@ -46,7 +46,7 @@ export interface OidcConfig {
   postLogoutRedirectUri: string;
 }
 
-/** Name of the application in JSP-IT Business Suite, and its client id unless another one is set. */
+/** Name of the application in Business Suite, and its client id unless another one is set. */
 export const APP_ID = 'staff-manager';
 
 function bool(name: string, value: string | undefined, fallback: boolean): boolean {
@@ -124,7 +124,7 @@ const OUTBOUND = [
 
 type Connections = Pick<Config, 'publicUrl' | 'oidc' | 'localLogin' | 'suiteUrl' | 'suiteInternalUrl' | 'isolated' | 'ignoredSettings'>;
 
-/** Single sign-on and the suite, as the integration contract of JSP-IT Business Suite describes them. */
+/** Single sign-on and the suite, as the integration contract of Business Suite describes them. */
 function connections(env: NodeJS.ProcessEnv): Connections {
   const isolated = bool('ISOLATED_MODE', env.ISOLATED_MODE, false);
   const localLogin = bool('AUTH_LOCAL_LOGIN', env.AUTH_LOCAL_LOGIN, true);

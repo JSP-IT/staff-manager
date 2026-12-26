@@ -1,4 +1,4 @@
-// Calls from this app's server to the JSP-IT Business Suite dashboard, with the signed-in person's own access token.
+// Calls from this app's server to the Business Suite dashboard, with the signed-in person's own access token.
 // The dashboard accepts the token because the provider puts every client the person has a role in into its audience.
 // No service accounts and no shared secrets.
 import * as client from 'openid-client';
@@ -101,12 +101,12 @@ export class SuiteCalls {
       if (!res.ok || res.status === 204 || tooLarge) {
         // Read to the end, so that the connection can be used again.
         await res.body?.cancel();
-        if (!res.ok) log?.info({ url, status: res.status }, 'JSP-IT Business Suite dashboard refused a call');
+        if (!res.ok) log?.info({ url, status: res.status }, 'Business Suite dashboard refused a call');
         return res.status === 204 ? undefined : null;
       }
       return await res.json();
     } catch (err) {
-      log?.warn({ url, reason: err instanceof Error ? err.name : 'error' }, 'JSP-IT Business Suite dashboard gave no usable answer');
+      log?.warn({ url, reason: err instanceof Error ? err.name : 'error' }, 'Business Suite dashboard gave no usable answer');
       return null;
     }
   }

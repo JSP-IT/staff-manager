@@ -1,4 +1,4 @@
-# JSP-StaffManager
+# Staff Manager
 
 [![CI](https://github.com/JSP-IT/staff-manager/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JSP-IT/staff-manager/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/JSP-IT/staff-manager)](https://github.com/JSP-IT/staff-manager/releases)
@@ -8,7 +8,7 @@
 ![React 19](https://img.shields.io/badge/React-19-149eca)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169e1)
 
-> **Part of [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite)** from its version 0.16.0: JSP-IT business apps as one self-hosted suite, with single sign-on, a shared dashboard and one Docker Compose setup. JSP-StaffManager also works on its own, as described below.
+> **Part of [Business Suite](https://github.com/JSP-IT/jsp-business-suite)** from its version 0.16.0: JSP-IT business apps as one self-hosted suite, with single sign-on, a shared dashboard and one Docker Compose setup. Staff Manager also works on its own, as described below.
 
 A self-hosted application for a company's people: a directory, employments, teams, and absences with their approval.
 Each person sees only what they need. In Finnish and English, with PostgreSQL. The pages call it *Staff Manager*, and in
@@ -33,7 +33,7 @@ By JSP-IT Solutions.
 - **Export** of everything stored about a person, and of people and approved absences as CSV.
 - **Retention:** old data is deleted by itself after the time you set. Nothing is deleted before that.
 - **Audit log** of who changed what and when. It cannot be edited, and it does not repeat the values.
-- **Single sign-on** with OpenID Connect, and interfaces for JSP-IT Business Suite. Both are optional.
+- **Single sign-on** with OpenID Connect, and interfaces for Business Suite. Both are optional.
 - **Isolated mode** without any outbound connections.
 - Works on phones, and follows the device's light or dark theme.
 
@@ -62,7 +62,7 @@ By JSP-IT Solutions.
 
 </details>
 
-JSP-StaffManager stores the information that you enter. It does not calculate pay or check that employments follow the
+Staff Manager stores the information that you enter. It does not calculate pay or check that employments follow the
 law or a collective agreement. For the task lists of a new employee's first days, see
 [Employee Onboarding](https://github.com/JSP-IT/employee-onboarding).
 
@@ -92,12 +92,12 @@ To try the application with an invented company, set `SAMPLE_DATA=en` (or `fi` f
 ### Ready-made image
 
 Each [release](https://github.com/JSP-IT/staff-manager/releases) has an image for `linux/amd64` and `linux/arm64`:
-`ghcr.io/jsp-it/staff-manager:<version>`, for example `0.1.1`, or `0.1` for the latest 0.1 release. To use it instead of
+`ghcr.io/jsp-it/staff-manager:<version>`, for example `0.2.0`, or `0.2` for the latest 0.2 release. To use it instead of
 building one:
 
 ```bash
 docker pull ghcr.io/jsp-it/staff-manager:0.1
-docker tag ghcr.io/jsp-it/staff-manager:0.1 jsp-staffmanager
+docker tag ghcr.io/jsp-it/staff-manager:0.2 staff-manager
 docker compose up -d --no-build
 ```
 
@@ -113,7 +113,7 @@ DATABASE_URL=postgres://user:password@localhost:5432/staffmanager COOKIE_SECURE=
 
 ## Operating Modes and Deployment Options
 
-JSP-StaffManager works on its own, without JSP-IT Business Suite or any other service: one server with a PostgreSQL
+Staff Manager works on its own, without Business Suite or any other service: one server with a PostgreSQL
 database and its own accounts, and a browser for everyone. That is the default.
 
 | Mode | Support | In this app |
@@ -124,7 +124,7 @@ database and its own accounts, and a browser for everyone. That is the default.
 | Offline | Not supported | The pages need a connection to the application's server. The internet is not needed. |
 | Isolated | Supported | `ISOLATED_MODE=true` stops every outbound connection. See [Isolated mode](#isolated-mode). |
 | Headless | Not supported | Everything is done in the browser, and a command-line tool would save no step. |
-| Suite-integrated | Supported | Single sign-on, the dashboard's figures and notifications, and absences in the calendar. JSP-IT Business Suite 0.16.0 or later. |
+| Suite-integrated | Supported | Single sign-on, the dashboard's figures and notifications, and absences in the calendar. Business Suite 0.16.0 or later. |
 
 | | |
 | --- | --- |
@@ -157,7 +157,7 @@ docker compose logs app | grep code
 - **The single sign-on provider**: signing in through it is not possible. People who are signed in go on, and passwords
   work if they are on.
 - **The suite's dashboard**: the bell and the administrators' messages are not shown. Everything else works.
-- **In isolated mode**: no single sign-on and no suite features. The dashboard shows JSP-StaffManager as not reachable,
+- **In isolated mode**: no single sign-on and no suite features. The dashboard shows Staff Manager as not reachable,
   and Business Calendar and Meeting Minutes show nothing from it, so absences are seen only here.
 
 ### Examples
@@ -173,14 +173,14 @@ How the modes work in the whole suite:
 
 ## Integrations with other JSP-IT applications
 
-Every integration is optional and off until single sign-on and the setting are given. JSP-StaffManager uses no other app;
+Every integration is optional and off until single sign-on and the setting are given. Staff Manager uses no other app;
 others read from it.
 
 | Application | Integration | Data exchanged | Requirements |
 | --- | --- | --- | --- |
-| JSP-IT Business Suite | Dashboard, from this app | Absences to approve, who is away, decisions on the person's own absences, employments that are about to end | Suite 0.16.0 or later, single sign-on |
-| JSP-IT Business Suite | Example data, export and import, both ways | The organisation's records as one file, for administrators | The same |
-| JSP-IT Business Suite | Bell and messages, to this app | What the dashboard shows in every app | `SUITE_URL` |
+| Business Suite | Dashboard, from this app | Absences to approve, who is away, decisions on the person's own absences, employments that are about to end | Suite 0.16.0 or later, single sign-on |
+| Business Suite | Example data, export and import, both ways | The organisation's records as one file, for administrators | The same |
+| Business Suite | Bell and messages, to this app | What the dashboard shows in every app | `SUITE_URL` |
 | Business Calendar | Agenda, from this app | Approved absences and ending employments that the person may see | This app's address in `SUITE_AGENDA_URLS` of Business Calendar |
 | Meeting Minutes | Agenda, from this app | The same, as topics for a meeting | This app's address in `SUITE_AGENDA_URLS` of Meeting Minutes |
 
@@ -188,7 +188,7 @@ others read from it.
 here.
 
 **Example of Today**: a request that came last week stays under *Overdue or waiting* on the supervisor's dashboard until
-someone decides on it. From the next release; in 0.1.1 it is there only on the day it came.
+someone decides on it. 
 
 **Example of the calendar**: a supervisor plans next week in Business Calendar and sees who of the team is away, without
 the reason.
@@ -196,15 +196,15 @@ the reason.
 - **What is never sent**: the type of an absence, the notes and the reasons.
 - **Sign-in and roles**: every call has the person's own access token, so another app shows only what that person sees
   here too. See [Who sees what](#who-sees-what).
-- **Who owns the data**: JSP-StaffManager owns the people and the absences. Changes are made only here.
+- **Who owns the data**: Staff Manager owns the people and the absences. Changes are made only here.
 - **When this app is away**: Business Calendar and Meeting Minutes name it in a note and show the rest.
-- **Not connected**: Employee Onboarding, JSP-Timesheet and the other apps do not read or change the people here. A new
+- **Not connected**: Employee Onboarding, Timesheet and the other apps do not read or change the people here. A new
   employee is added to each app that needs them.
 
-### JSP-IT Business Suite
+### Business Suite
 
 With [single sign-on](#single-sign-on), the application can be a part of
-[JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite). An administrator of the suite can also add example
+[Business Suite](https://github.com/JSP-IT/jsp-business-suite). An administrator of the suite can also add example
 data and move everything to another installation. [docs/api.md](docs/api.md) describes the interfaces.
 
 | Variable | Meaning |
@@ -327,7 +327,7 @@ Employee records are personal data, and the organisation that uses the applicati
 
 - **Left out on purpose:** identity numbers, home addresses, bank details, pay and health. Do not write such things in
   other fields either.
-- **No outbound connections**, except to the provider of single sign-on and to the dashboard of JSP-IT Business Suite, if
+- **No outbound connections**, except to the provider of single sign-on and to the dashboard of Business Suite, if
   you set them. The data stays in your PostgreSQL. [Isolated mode](#isolated-mode) makes sure of it.
 - **Logs** have no names, addresses, searches or passwords. The audit log keeps numbers and field names, not values.
 - **Everything about a person as a file:** people download their own from their page, and administrators anyone's. It is
