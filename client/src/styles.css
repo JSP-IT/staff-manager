@@ -142,10 +142,10 @@ a:hover {
   color: var(--primary);
   padding: 10px 16px;
   border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-lg);
 }
 .skip-link:focus {
   top: 12px;
+  box-shadow: var(--shadow-lg);
 }
 
 .muted {
@@ -214,20 +214,31 @@ a:hover {
   fill: #4b5cd0;
 }
 
-.sidebar__suite {
+/* The link back to the suite: first in the sidebar, or in the top bar on small screens. */
+.suite-link {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  align-self: flex-start;
+  flex: none;
+  min-height: 36px;
   padding: 4px 8px;
   border-radius: 8px;
   font-size: 0.85rem;
-  color: var(--sidebar-muted);
+  white-space: nowrap;
+  color: var(--sidebar-text);
   text-decoration: none;
 }
-.sidebar__suite:hover {
+.suite-link:hover,
+.suite-link:focus-visible {
   color: #fff;
   background: rgb(255 255 255 / 6%);
+  text-decoration: underline;
+}
+.suite-link:focus-visible {
+  outline-color: var(--sidebar-accent);
+}
+.suite-link__short {
+  display: none;
 }
 .sidebar__suite-row {
   display: flex;
@@ -413,6 +424,20 @@ a:hover {
   display: none;
 }
 
+@media (max-width: 640px) {
+  .suite-link__long {
+    display: none;
+  }
+  .suite-link__short {
+    display: inline;
+  }
+}
+@media (max-width: 380px) {
+  .topbar__suite + .topbar__brand .logo {
+    display: none;
+  }
+}
+
 @media (max-width: 960px) {
   .shell {
     grid-template-columns: 1fr;
@@ -436,11 +461,14 @@ a:hover {
     gap: 10px;
     font-weight: 650;
   }
+  .topbar__suite {
+    min-height: 44px;
+  }
   .topbar__bell {
     display: inline-grid;
     margin-left: auto;
   }
-  .sidebar__bell {
+  .sidebar__suite-row {
     display: none;
   }
   .topbar .icon-button {
@@ -501,6 +529,7 @@ a:hover {
 }
 .page-header__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -525,9 +554,11 @@ a:hover {
   font-weight: 500;
 }
 
+/* A table that is too wide scrolls here, not the page. The position keeps its hidden texts inside too. */
 .table-card {
+  position: relative;
   padding: 0;
-  overflow: hidden;
+  overflow: auto;
 }
 .table-card .card__header {
   margin: 0;
@@ -762,7 +793,8 @@ fieldset:disabled textarea {
 }
 .form-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Two columns, or one where a date would not fit in half of the room. */
+  grid-template-columns: repeat(auto-fit, minmax(max(min(160px, 100%), 50% - 10px), 1fr));
   column-gap: 20px;
   align-items: start;
 }
@@ -968,6 +1000,9 @@ fieldset:disabled textarea {
   justify-content: flex-end;
   flex-wrap: wrap;
 }
+.table__email {
+  overflow-wrap: anywhere;
+}
 .table select {
   min-height: 34px;
   padding: 4px 8px;
@@ -977,7 +1012,15 @@ fieldset:disabled textarea {
   color: var(--muted);
 }
 
+.table .inline-form {
+  flex-wrap: wrap;
+}
+
 @media (max-width: 760px) {
+  .table--responsive,
+  .table--responsive tbody {
+    display: block;
+  }
   .table--responsive thead {
     position: absolute;
     width: 1px;
@@ -998,6 +1041,17 @@ fieldset:disabled textarea {
     padding: 2px 0;
     border: 0;
     text-align: right;
+    overflow-wrap: anywhere;
+  }
+  /* The label on the left, and everything in the cell under each other on the right. */
+  .table--responsive td[data-label] {
+    display: grid;
+    grid-template-columns: fit-content(40%) minmax(0, 1fr);
+    gap: 2px 12px;
+  }
+  .table--responsive td[data-label] > * {
+    grid-column: 2;
+    justify-self: end;
   }
   .table--responsive td::before {
     content: attr(data-label);
@@ -1262,6 +1316,14 @@ fieldset:disabled textarea {
 }
 .calendar__tools select {
   width: auto;
+}
+@media (max-width: 380px) {
+  .calendar__tools {
+    flex-wrap: wrap;
+  }
+  .calendar__tools select {
+    flex: 1 0 100%;
+  }
 }
 .calendar__month {
   min-width: 7.5em;

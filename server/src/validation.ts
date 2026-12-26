@@ -148,7 +148,8 @@ const tz = z
 export const demoQuery = z.object({ tz });
 export const feedQuery = z.object({ date: date.optional(), tz });
 export const agendaQuery = z
-  .object({ from: date, to: date, tz })
+  // An unknown scope is the same as none.
+  .object({ from: date, to: date, tz, scope: z.unknown().optional() })
   .refine((p) => p.to >= p.from, { path: ['to'], message: 'before_start' })
   .refine((p) => Date.parse(p.to) - Date.parse(p.from) <= 92 * 86_400_000, { path: ['to'], message: 'too_long' });
 export const notificationsQuery = z.object({

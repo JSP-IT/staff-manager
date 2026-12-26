@@ -146,6 +146,11 @@ export function editableFields(relation: Relation): EmployeeField[] {
   return [];
 }
 
+/** The calendar of who is away: the person's own team, and everyone whose absences they see. Only the days. */
+export function seesDaysAway(viewer: Viewer, employee: Pick<EmployeeRecord, 'id' | 'supervisorId'>, sameTeam: boolean): boolean {
+  return sameTeam || relationTo(viewer, employee) !== 'colleague';
+}
+
 export type AbsenceStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
 
 export interface AbsenceRecord {

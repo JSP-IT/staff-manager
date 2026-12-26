@@ -18,7 +18,7 @@ export const en = {
   'nav.openMenu': 'Open menu',
   'nav.closeMenu': 'Close menu',
   'nav.suite': 'JSP-IT Business Suite',
-  'nav.suiteLabel': 'Back to JSP-IT Business Suite',
+  'nav.suiteShort': 'Suite',
   'suiteBar.notifications': 'Notifications',
   'suiteBar.info': 'Notice',
   'suiteBar.warning': 'Warning',

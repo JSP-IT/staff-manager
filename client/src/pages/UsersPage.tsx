@@ -65,7 +65,7 @@ export function UsersPage() {
                 <td data-label={t('field.name')}>
                   <span>
                     <strong>{u.name}</strong> {u.id === me?.userId && <span className="muted">({t('users.you')})</span>}
-                    <span className="muted block small">{u.email}</span>
+                    <span className="muted block small table__email">{u.email}</span>
                     {u.singleSignOn && status?.sso && <span className="muted block small">{t('users.singleSignOn')}</span>}
                     {!u.hasPassword && !status?.sso && <span className="muted block small">{t('users.noPassword')}</span>}
                     {u.employeeId && (

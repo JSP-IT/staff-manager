@@ -116,7 +116,12 @@ describe('the suite bar', () => {
     const { calls } = start('/teams', inSuite, { 'GET /api/suite-bar': { body: bar }, 'POST /api/suite-bar/messages/7/dismiss': { status: 204 } });
     const bells = await screen.findAllByRole('link', { name: 'Notifications, 3 unread' });
     expect(bells[0]).toHaveAttribute('href', bar.panelUrl);
-    expect(screen.getByRole('link', { name: 'Back to JSP-IT Business Suite' })).toHaveAttribute('href', SUITE);
+    // First in the top bar of small screens, after the menu button, and first in the sidebar of wide ones.
+    const back = screen.getAllByRole('link', { name: 'JSP-IT Business Suite' });
+    expect(back.map((a) => a.getAttribute('href'))).toEqual([`${SUITE}/`, `${SUITE}/`]);
+    expect(document.querySelector('.topbar a, .topbar__brand')).toBe(back[0]);
+    expect(document.querySelector('.sidebar a, .sidebar__brand')).toBe(back[1]);
+    expect(back[0]).toHaveTextContent('Suite');
     const main = within(screen.getByRole('main'));
     expect(main.getByText('<b>Break</b> at 8')).toBeInTheDocument();
     expect(main.getByText('Warning:')).toBeInTheDocument();
@@ -140,7 +145,7 @@ describe('the suite bar', () => {
   it.each([{ status: 204 }, { status: 500, body: {} }])('without an answer (%o) the page works and only the link is shown', async (answer) => {
     start('/teams', inSuite, { 'GET /api/suite-bar': answer });
     expect(await screen.findByRole('heading', { name: 'Teams' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Back to JSP-IT Business Suite' })).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'JSP-IT Business Suite' })).toHaveLength(2);
     expect(screen.queryByRole('link', { name: /Notifications/ })).not.toBeInTheDocument();
   });
 
@@ -148,5 +153,6 @@ describe('the suite bar', () => {
     const { calls } = start('/teams', { user });
     await screen.findByRole('heading', { name: 'Teams' });
     expect(calls()).not.toContain('GET /api/suite-bar');
+    expect(screen.queryByRole('link', { name: /Suite/ })).not.toBeInTheDocument();
   });
 });

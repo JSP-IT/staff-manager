@@ -110,6 +110,110 @@ npm ci --omit=dev --workspace=server
 DATABASE_URL=postgres://user:password@localhost:5432/staffmanager COOKIE_SECURE=false CLIENT_DIR="$PWD/client/dist" node server/dist/index.js
 ```
 
+## Operating Modes and Deployment Options
+
+JSP-StaffManager works on its own, without JSP-IT Business Suite or any other service: one server with a PostgreSQL
+database and its own accounts, and a browser for everyone. That is the default.
+
+| Mode | Support | In this app |
+| --- | --- | --- |
+| Standalone | Supported | The default: accounts and passwords of its own, and the database in the same Compose setup. |
+| Server | Supported | Always a server: Docker Compose, the ready-made image, or Node.js with your own PostgreSQL. |
+| Local | Not applicable | People and their supervisors share the same records, so they are on a server and never only in one browser. |
+| Offline | Not supported | The pages need a connection to the application's server. The internet is not needed. |
+| Isolated | Supported | `ISOLATED_MODE=true` stops every outbound connection. See [Isolated mode](#isolated-mode). |
+| Headless | Not supported | Everything is done in the browser, and a command-line tool would save no step. |
+| Suite-integrated | Supported | Single sign-on, the dashboard's figures and notifications, and absences in the calendar. JSP-IT Business Suite 0.16.0 or later. |
+
+| | |
+| --- | --- |
+| Needs a server | Yes, one of your own. A computer in the office network is enough. |
+| Internet | Not needed in use, when the single sign-on provider is inside the organisation or not used |
+| Local network | From the browsers to the server, and from the server to its database |
+| Sign-in | Own accounts with passwords; [single sign-on](#single-sign-on) next to them or instead of them |
+| Where the data is | In your PostgreSQL |
+| Data this app owns | People and the directory, teams and supervisors, employments, absences and their decisions, and leave balances |
+| Synchronization | None. Other apps ask for the absences when they show them. |
+| Backup and restore | See [Backup and restore](#backup-and-restore) |
+
+### Isolated mode
+
+`ISOLATED_MODE=true` stops every outbound connection of the application, whatever the other settings say. People sign in
+with passwords, the suite features are off, and administrators see a badge and a notice. The settings that are ignored
+are listed by name in the log at start. The connection to the database is not affected.
+
+If no administrator has a password, because everyone has used single sign-on, the first-run setup page opens again and
+makes one. As there is data already, it asks for a code, which the server writes to its log at every start:
+
+```bash
+docker compose logs app | grep code
+```
+
+### When something is not available
+
+- **The application's server or database**: the pages do not work until it answers.
+- **The internet**: no effect on the application itself.
+- **The single sign-on provider**: signing in through it is not possible. People who are signed in go on, and passwords
+  work if they are on.
+- **The suite's dashboard**: the bell and the administrators' messages are not shown. Everything else works.
+- **In isolated mode**: no single sign-on and no suite features. The dashboard shows JSP-StaffManager as not reachable,
+  and Business Calendar and Meeting Minutes show nothing from it, so absences are seen only here.
+
+### Examples
+
+- **A small company on one computer**: the commands of [Quick start](#quick-start). It listens only on that computer
+  until you put a reverse proxy with HTTPS in front of it.
+- **In the suite**: `OIDC_ISSUER`, `PUBLIC_URL` and `SUITE_URL`; the suite's Compose file sets them for you.
+- **In a closed network**: load the images from files, set `ISOLATED_MODE=true` in `.env` and start with
+  `docker compose up -d --no-build`.
+
+How the modes work in the whole suite:
+[operating modes](https://github.com/JSP-IT/jsp-business-suite/blob/main/docs/operating-modes.md).
+
+## Integrations with other JSP-IT applications
+
+Every integration is optional and off until single sign-on and the setting are given. JSP-StaffManager uses no other app;
+others read from it.
+
+| Application | Integration | Data exchanged | Requirements |
+| --- | --- | --- | --- |
+| JSP-IT Business Suite | Dashboard, from this app | Absences to approve, who is away, decisions on the person's own absences, employments that are about to end | Suite 0.16.0 or later, single sign-on |
+| JSP-IT Business Suite | Example data, export and import, both ways | The organisation's records as one file, for administrators | The same |
+| JSP-IT Business Suite | Bell and messages, to this app | What the dashboard shows in every app | `SUITE_URL` |
+| Business Calendar | Agenda, from this app | Approved absences and ending employments that the person may see | This app's address in `SUITE_AGENDA_URLS` of Business Calendar |
+| Meeting Minutes | Agenda, from this app | The same, as topics for a meeting | This app's address in `SUITE_AGENDA_URLS` of Meeting Minutes |
+
+**Example of the dashboard**: a supervisor opens the suite in the morning, sees that a request waits, and decides on it
+here.
+
+**Example of Today**: a request that came last week stays under *Overdue or waiting* on the supervisor's dashboard until
+someone decides on it. From the next release; in 0.1.1 it is there only on the day it came.
+
+**Example of the calendar**: a supervisor plans next week in Business Calendar and sees who of the team is away, without
+the reason.
+
+- **What is never sent**: the type of an absence, the notes and the reasons.
+- **Sign-in and roles**: every call has the person's own access token, so another app shows only what that person sees
+  here too. See [Who sees what](#who-sees-what).
+- **Who owns the data**: JSP-StaffManager owns the people and the absences. Changes are made only here.
+- **When this app is away**: Business Calendar and Meeting Minutes name it in a note and show the rest.
+- **Not connected**: Employee Onboarding, JSP-Timesheet and the other apps do not read or change the people here. A new
+  employee is added to each app that needs them.
+
+### JSP-IT Business Suite
+
+With [single sign-on](#single-sign-on), the application can be a part of
+[JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite). An administrator of the suite can also add example
+data and move everything to another installation. [docs/api.md](docs/api.md) describes the interfaces.
+
+| Variable | Meaning |
+| --- | --- |
+| `SUITE_URL` | The dashboard's address. Adds a link to it, the bell and the administrators' messages. |
+| `SUITE_INTERNAL_URL` | The dashboard's address for calls from the server, when it is another one. |
+
+How the apps of the suite work together:
+[app connections](https://github.com/JSP-IT/jsp-business-suite/blob/main/docs/app-connections.md).
+
 ## Who sees what
 
 | | Colleague | The person | Their supervisor | Administrator |
@@ -195,7 +299,9 @@ Passwords keep working next to it unless they are turned off.
 
 At the provider, make a confidential client with the redirect address `<PUBLIC_URL>/auth/oidc/callback` and the
 sign-out address `<PUBLIC_URL>/`. Give it the client roles `employee`, `supervisor` and `admin`. The ID token must have
-them in `resource_access.staff-manager.roles`.
+them in `resource_access.staff-manager.roles`. The back-channel logout address is
+`<address of the application>/auth/oidc/backchannel-logout`, with the session id (`sid`) in the token. The provider calls
+it, so it must be an address that the provider reaches.
 
 Keycloak puts the client roles only in the access token by default, and then nobody gets in. Add a mapper to the
 client's dedicated scope: type *User Client Role*, token claim name `resource_access.${client_id}.roles`, multivalued,
@@ -205,36 +311,10 @@ and *Add to ID token* on.
 - The role is updated at every sign-in, and the audit log records a change.
 - An existing account is linked by its email address, only if the provider has verified the address. Others get a new
   account, which an administrator links to the person in the directory.
+- Signing out ends the session at the provider too. When someone signs out elsewhere, such as on the suite's dashboard, or
+  an administrator ends their session at the provider, the provider tells the application, and the session here ends at
+  once. Sessions with a password, and those in other browsers, stay.
 - A closed account stays closed. Archiving a person therefore also stops their single sign-on here.
-
-## JSP-IT Business Suite
-
-With single sign-on, the application can be a part of
-[JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite). The dashboard then shows the absences to approve,
-who is away, decisions on the person's own absences, and employments that are about to end. It never gets the type of an
-absence, the notes or the reasons. An administrator of the suite can also add example data and move everything to another
-installation. [docs/api.md](docs/api.md) describes the interfaces.
-
-| Variable | Meaning |
-| --- | --- |
-| `SUITE_URL` | The dashboard's address. Adds a link to it, the bell and the administrators' messages. |
-| `SUITE_INTERNAL_URL` | The dashboard's address for calls from the server, when it is another one. |
-
-## Isolated mode
-
-`ISOLATED_MODE=true` stops every outbound connection of the application, whatever the other settings say. People sign in
-with passwords, the suite features are off, and administrators see a badge and a notice. The settings that are ignored
-are listed by name in the log at start. The connection to the database is not affected.
-
-If no administrator has a password, because everyone has used single sign-on, the first-run setup page opens again and
-makes one. As there is data already, it asks for a code, which the server writes to its log at every start:
-
-```bash
-docker compose logs app | grep code
-```
-
-The application always runs on a server and is used with a browser. A command-line tool would save no step, so there is
-none.
 
 ## Privacy
 

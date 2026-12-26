@@ -6,6 +6,31 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- The dashboard's Today shows an absence request that waits for your decision until someone decides on it, not only on the
+  day it came. Your own requests that wait are there too.
+- Today can show only your own matters.
+- Signing out of JSP-IT Business Suite, or of any of its apps, now signs you out here too. Before, this application stayed
+  signed in, also for the next person at a shared computer. Those who run single sign-on without the suite set the
+  back-channel logout address at their provider. It works for sign-ins made after the update.
+
+### Changed
+
+- The link back to JSP-IT Business Suite is always the first thing in the header, also on a phone, where it was only
+  inside the menu.
+- The dashboard's Today shows the same people away as its number and the calendar of the application: your team, and for
+  an administrator everyone. Earlier the number could be larger than the list. Calendar subscriptions stay as they were.
+- The README tells which operating modes there are, what happens when something is not available, and what is exchanged
+  with the other apps of the suite.
+
+### Fixed
+
+- On the narrowest phones the calendar's arrow to the next month was outside the screen, and the page of a person
+  scrolled sideways.
+- On a small laptop the dates of the absence export in the settings were partly on top of each other.
+- A grey smudge in the top left corner is gone: it was the shadow of the hidden link that skips to the content.
+
 ## [0.1.1] - 2026-12-26
 
 ### Changed

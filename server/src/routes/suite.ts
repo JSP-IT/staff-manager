@@ -28,8 +28,8 @@ export function registerSuiteRoutes(app: FastifyInstance, ctx: AppContext): void
   });
 
   app.get('/api/suite/agenda', access('suite'), async (req) => {
-    const { from, to, tz = zone } = agendaQuery.parse(req.query);
-    return answer({ from, to, items: await items.agenda(currentUser(req), from, to, tz) });
+    const { from, to, tz = zone, scope } = agendaQuery.parse(req.query);
+    return answer({ from, to, items: await items.agenda(currentUser(req), from, to, tz, scope === 'all') });
   });
 
   app.get('/api/suite/notifications', access('suite'), async (req) => {

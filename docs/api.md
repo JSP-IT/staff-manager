@@ -15,7 +15,7 @@ They exist only when [single sign-on](../README.md#single-sign-on) is on and ans
 | Endpoint | Role | Purpose |
 | --- | --- | --- |
 | `GET /api/suite/summary` | any | Numbers for the dashboard |
-| `GET /api/suite/feed` | any | The person's day |
+| `GET /api/suite/feed` | any | The day, as the person sees it in the app |
 | `GET /api/suite/agenda` | any | The person's days in a period |
 | `GET /api/suite/notifications` | any | What needs the person's attention |
 | `GET /api/suite/demo` | any | Whether there is example data |
@@ -25,6 +25,21 @@ They exist only when [single sign-on](../README.md#single-sign-on) is on and ans
 
 **The type of an absence, its note and the reason of a decision are only in the export.** The dashboard and the calendars
 that it feeds tell just who is away and when.
+
+## Sign-out from the provider
+
+`POST /auth/oidc/backchannel-logout` is for the single sign-on provider: OpenID Connect Back-Channel Logout 1.0, a form
+with `logout_token`. The application ends its sessions of the token's `sid`, or without it all the sessions of its `sub`
+that came from single sign-on.
+
+| Status | Body | When |
+| --- | --- | --- |
+| 200 | empty | The token is valid, also when there was no such session. |
+| 400 | `{"error": "invalid_request"}` | The token is missing or not valid. |
+| 404 | | Single sign-on is off, also in isolated mode. |
+| 503 | `{"error": "unavailable"}` | The keys of the provider cannot be read. |
+
+At most 6,000 requests a minute from one address, because every sign-out comes from the provider's address.
 
 ## Errors
 
@@ -63,14 +78,22 @@ An error is `{"error": "...", "message": "..."}`:
 `GET /api/suite/feed?date=2027-02-10&tz=Europe/Helsinki`. Both parameters are optional: today, and the time zone of the
 app. `GET /api/suite/agenda?from=2027-02-01&to=2027-02-28&tz=Europe/Helsinki` needs a period of at most 92 days.
 
-| Item | `kind` | `id` |
-| --- | --- | --- |
-| An approved absence of the person or of their report, one for each day | `agenda` | `absence:12:2027-02-10` |
-| The last day of an employment without a new one after it, for the supervisor and administrators | `agenda` | `employment_end:5` |
-| A decision of someone else on the person's own absence | `activity` | `decision:12` |
-| An open request that the person may decide on | `activity` | `request:13` |
+| Item | `kind` | `id` | `mine` |
+| --- | --- | --- | --- |
+| An approved absence, one item for each day | `agenda` | `absence:12:2027-02-10` | The person's own |
+| The last day of an employment without a new one after it, for the supervisor and administrators | `agenda` | `employment_end:5` | Their own or their report's |
+| A request that the person may decide on, on the day it came until someone decides, `warning` | `agenda` | `request:13` | Always |
+| The person's own request that waits for a decision, on the day it was made, `warning` | `agenda` | `own_request:14` | Always |
+| A decision of someone else on the person's own absence | `activity` | `decision:12` | Always |
 
-The agenda has only the first two. The feed has at most 50 items, and the agenda 500.
+- **Without `scope`** the agenda has only the absences of the person and of their reports, and the employments. This is for
+  a personal calendar.
+- **`scope=all`** in the agenda adds the requests, and the absences of everyone whom the person sees in the calendar of the
+  app: the own team, or everyone for an administrator. Another value is the same as none. The feed is always like this.
+- **The same as the summary:** the requests are those that `absences_to_decide` and `own_requests` count, and the absences
+  of today those that `away_today` counts.
+- The feed has at most 50 items, and the agenda 500. When there are more, what waits is kept first, then the person's own,
+  and then the nearest to today.
 
 ## Notifications
 
@@ -88,14 +111,14 @@ A notification disappears when it no longer applies. A new decision on the same 
 
 ## Example data
 
-`POST /api/suite/demo?tz=Europe/Helsinki` adds a team of three invented people with employments and absences, in the
-language of the request, and replaces an earlier set. `DELETE` removes it. Only marked rows are removed: a real person
-who was put into the example team stays, without the team. The invented people have no accounts, and their addresses end
-with `demo.invalid`.
+`POST /api/suite/demo?tz=Europe/Helsinki` adds the example company that the suite's apps share: sixteen invented people in
+four teams, with employments, balances and absences, in the language of the request. It replaces an earlier set. `DELETE` removes it.
+Only marked rows are removed: a real person who was put into an example team stays, without the team. The invented people
+have no accounts, and their addresses end with `demo.invalid`.
 
-The team is under the first real supervisor, who then has a request to decide: a person with an account of the role
-supervisor. Without one the invented team lead is the supervisor, and administrators decide. After adding a supervisor, add
-the example data again.
+The first person of a team leads it. The Installations team is under the first real supervisor, who then has a request to
+decide: a person with an account of the role supervisor. Without one the invented team lead is the supervisor, and
+administrators decide. After adding a supervisor, add the example data again.
 
 ## Export and import
 
