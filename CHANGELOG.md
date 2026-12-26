@@ -6,6 +6,11 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+
+- The README tells which operating modes there are, what happens when something is not available, and what is exchanged
+  with the other apps of the suite.
+
 ## [0.1.1] - 2026-12-26
 
 ### Changed
