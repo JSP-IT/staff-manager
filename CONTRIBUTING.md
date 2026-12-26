@@ -42,6 +42,9 @@ done
 
 ## Guidelines
 
+The lasting rules of the app, for people and for AI agents, are in
+[.github/copilot-instructions.md](.github/copilot-instructions.md); [AGENTS.md](AGENTS.md) points to the same file.
+
 - **Permissions belong in `server/src/policy.ts`.** Every route names its access level, and `server/test/access.test.ts`
   has the list of them: a change there is a change to who may do what.
 - What a viewer may not see is left out on the server, never only hidden in the client.
