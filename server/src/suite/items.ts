@@ -2,7 +2,7 @@
 // type of an absence and what people have written about it are never in them, not even in the person's own.
 import type { SessionUser } from '../auth/sessions.ts';
 import type { Lang } from '../auth/sso-messages.ts';
-import { addDays, rfc3339, startOfDay } from '../dates.ts';
+import { addDays, rfc3339, startOfDay, todayIn } from '../dates.ts';
 import type { AppContext } from '../http.ts';
 import { decidesAbsences, hasRole, relationTo } from '../policy.ts';
 import type { AbsenceService } from '../services/absences.ts';
@@ -21,6 +21,7 @@ const TEXT = {
     youAreAway: 'Olet poissa',
     isAway: '{name} on poissa',
     asked: '{name} hakee poissaoloa',
+    youAsked: 'Poissaolohakemuksesi odottaa päätöstä',
     approved: 'Poissaolosi hyväksyttiin',
     rejected: 'Poissaolosi hylättiin',
     cancelled: 'Poissaolosi peruttiin',
@@ -36,6 +37,7 @@ const TEXT = {
     youAreAway: 'You are away',
     isAway: '{name} is away',
     asked: '{name} asks for an absence',
+    youAsked: 'Your absence request waits for a decision',
     approved: 'Your absence was approved',
     rejected: 'Your absence was refused',
     cancelled: 'Your absence was cancelled',
@@ -65,6 +67,8 @@ export interface FeedItem {
   detail: string;
   tone: Tone;
   url: string;
+  /** The person's own, or something that waits for them. */
+  mine: boolean;
 }
 
 export interface NotificationItem {
@@ -82,6 +86,7 @@ interface Period {
   startDate: string;
   endDate: string;
 }
+type TimedItem = { at: Date; item: FeedItem };
 type Person = { employeeId: number; name: string; supervisorId: number | null };
 
 export class SuiteItems {
@@ -99,47 +104,71 @@ export class SuiteItems {
     const today = this.ctx.today();
     const items: SummaryItem[] = [];
     if (hasRole(viewer.role, 'supervisor')) {
-      const waiting = (await this.absences.pending(viewer)).length;
+      const waiting = (await this.toDecide(viewer)).length;
       items.push({ id: 'absences_to_decide', label: t.toDecide, value: waiting, tone: waiting > 0 ? 'warning' : 'neutral', url: this.url('/approvals') });
     }
     if (viewer.employeeId !== null) {
-      const { rows } = await this.ctx.db.query<{ count: number }>("SELECT count(*) AS count FROM absences WHERE employee_id = $1 AND status = 'pending'", [viewer.employeeId]);
-      items.push({ id: 'own_requests', label: t.ownWaiting, value: rows[0]!.count, tone: 'neutral', url: this.url('/absences') });
+      const own = (await this.absences.ownPending(viewer)).length;
+      items.push({ id: 'own_requests', label: t.ownWaiting, value: own, tone: 'neutral', url: this.url('/absences') });
     }
     // The same people as in the calendar of the application.
-    const calendar = await this.absences.calendar(viewer, today.slice(0, 7));
-    const away = calendar.filter((p) => p.days.some((d) => d.startDate <= today && d.endDate >= today)).length;
+    const away = (await this.absences.away(viewer, today, today)).length;
     items.push({ id: 'away_today', label: t.away, value: away, tone: 'neutral', url: this.url('/absences') });
     return items;
   }
 
   /**
-   * One item for each day: the person's own approved absences and those of their reports, and the last days of
-   * employments that they look after.
+   * The person's own approved absences and those of their reports, one item for each day, and the last days of
+   * employments that they look after. With `all`, everything that the application counts for the person: the absences of
+   * everyone in their calendar, the requests that wait for their decision and their own requests.
    */
-  async agenda(viewer: SessionUser, from: string, to: string, timeZone: string, max = MAX_AGENDA): Promise<FeedItem[]> {
+  async agenda(viewer: SessionUser, from: string, to: string, timeZone: string, all: boolean): Promise<FeedItem[]> {
+    return this.nearest(await this.days(viewer, from, to, timeZone, all), MAX_AGENDA);
+  }
+
+  /** Everything on a day, and the decisions that others made on it on the person's own absences. */
+  async feed(viewer: SessionUser, date: string, timeZone: string): Promise<FeedItem[]> {
     const t = TEXT[viewer.locale];
-    const { rows } = await this.ctx.db.query<Period & Person>(
-      `SELECT a.id, a.start_date AS "startDate", a.end_date AS "endDate", e.id AS "employeeId", e.name, e.supervisor_id AS "supervisorId"
-         FROM absences a JOIN employees e ON e.id = a.employee_id AND e.archived_at IS NULL
-        WHERE a.status = 'approved' AND a.start_date <= $2 AND a.end_date >= $1 AND (e.id = $3 OR e.supervisor_id = $3)
-        ORDER BY a.id`,
-      [from, to, viewer.employeeId],
-    );
-    const items: { day: string; item: FeedItem }[] = [];
-    const add = (day: string, item: Pick<FeedItem, 'id' | 'title' | 'detail' | 'tone' | 'url'>) =>
-      items.push({ day, item: { kind: 'agenda', time: rfc3339(startOfDay(day, timeZone), timeZone), allDay: true, ...item } });
-    for (const a of rows) {
-      const own = a.employeeId === viewer.employeeId;
+    const end = startOfDay(addDays(date, 1), timeZone);
+    const now = this.ctx.now();
+    const decided = (await this.decisions(viewer, startOfDay(date, timeZone), end > now ? now : new Date(end.getTime() - 1))).map((a) => ({
+      at: a.at,
+      item: {
+        id: `decision:${a.id}`,
+        kind: 'activity' as const,
+        time: rfc3339(a.at, timeZone),
+        allDay: false,
+        title: t[a.status],
+        detail: period(a, viewer.locale),
+        tone: a.status === 'approved' ? ('good' as const) : ('warning' as const),
+        url: this.url('/absences'),
+        mine: true,
+      },
+    }));
+    return this.nearest([...(await this.days(viewer, date, date, timeZone, true)), ...decided], MAX_FEED);
+  }
+
+  private async days(viewer: SessionUser, from: string, to: string, timeZone: string, all: boolean): Promise<TimedItem[]> {
+    const t = TEXT[viewer.locale];
+    const items: TimedItem[] = [];
+    const add = (day: string, item: Pick<FeedItem, 'id' | 'title' | 'detail' | 'tone' | 'url' | 'mine'>) => {
+      const at = startOfDay(day, timeZone);
+      items.push({ at, item: { kind: 'agenda', time: rfc3339(at, timeZone), allDay: true, ...item } });
+    };
+    for (const a of await this.absences.away(viewer, from, to)) {
+      const mine = a.employeeId === viewer.employeeId;
       // Someone who has lost the role of a supervisor is a colleague.
-      if (!own && !decidesAbsences(viewer, { id: a.employeeId, supervisorId: a.supervisorId })) continue;
+      const report = !mine && a.supervisorId !== null && a.supervisorId === viewer.employeeId && decidesAbsences(viewer, { id: a.employeeId, supervisorId: a.supervisorId });
+      if (!all && !mine && !report) continue;
+      const colleague = relationTo(viewer, { id: a.employeeId, supervisorId: a.supervisorId }) === 'colleague';
       for (let day = a.startDate > from ? a.startDate : from; day <= to && day <= a.endDate; day = addDays(day, 1)) {
         add(day, {
           id: `absence:${a.id}:${day}`,
-          title: own ? t.youAreAway : limit(fill(t.isAway, a.name)),
+          title: mine ? t.youAreAway : limit(fill(t.isAway, a.name)),
           detail: period(a, viewer.locale),
           tone: 'neutral',
-          url: this.url(own ? '/absences' : `/employees/${a.employeeId}`),
+          url: this.url(mine || colleague ? '/absences' : `/employees/${a.employeeId}`),
+          mine,
         });
       }
     }
@@ -150,40 +179,30 @@ export class SuiteItems {
         detail: formatDate(e.endDate, viewer.locale),
         tone: e.endDate === this.ctx.today() ? 'warning' : 'neutral',
         url: this.url(`/employees/${e.employeeId}`),
+        mine: viewer.employeeId !== null && [e.employeeId, e.supervisorId].includes(viewer.employeeId),
       });
     }
-    return items
-      .sort((a, b) => a.day.localeCompare(b.day) || a.item.id.localeCompare(b.item.id))
-      .slice(0, max)
-      .map((i) => i.item);
+    if (!all) return items;
+    // A request has no due date, so it waits on the day it came.
+    const wait = (a: Period & { createdAt: Date }, item: Pick<FeedItem, 'id' | 'title' | 'url'>) => {
+      const day = todayIn(timeZone, a.createdAt);
+      if (day >= from && day <= to) add(day, { ...item, detail: period(a, viewer.locale), tone: 'warning', mine: true });
+    };
+    for (const a of await this.toDecide(viewer)) wait(a, { id: `request:${a.id}`, title: limit(fill(t.asked, a.employeeName)), url: this.url('/approvals') });
+    for (const a of await this.absences.ownPending(viewer)) wait(a, { id: `own_request:${a.id}`, title: t.youAsked, url: this.url('/absences') });
+    return items;
   }
 
-  /** The agenda of a day, and what others did on it: requests for the person to decide, and decisions on their own. */
-  async feed(viewer: SessionUser, date: string, timeZone: string): Promise<FeedItem[]> {
-    const t = TEXT[viewer.locale];
-    const agenda = await this.agenda(viewer, date, date, timeZone, MAX_FEED);
-    const end = startOfDay(addDays(date, 1), timeZone);
-    const now = this.ctx.now();
-    const { decided, requests } = await this.events(viewer, startOfDay(date, timeZone), end > now ? now : new Date(end.getTime() - 1));
-    const activity = [
-      ...decided.map((a) => ({
-        at: a.at,
-        id: `decision:${a.id}`,
-        title: t[a.status],
-        detail: period(a, viewer.locale),
-        tone: a.status === 'approved' ? ('good' as const) : ('warning' as const),
-        url: this.url('/absences'),
-      })),
-      ...requests.map((a) => ({
-        at: a.at,
-        id: `request:${a.id}`,
-        title: limit(fill(t.asked, a.name)),
-        detail: period(a, viewer.locale),
-        tone: 'warning' as const,
-        url: this.url('/approvals'),
-      })),
-    ].sort((a, b) => a.at.getTime() - b.at.getTime() || a.id.localeCompare(b.id));
-    return [...agenda, ...activity.map(({ at, ...item }) => ({ kind: 'activity' as const, time: rfc3339(at, timeZone), allDay: false, ...item }))].slice(0, MAX_FEED);
+  /** In the order of time. When there are too many: what waits, then the person's own, then the nearest to today. */
+  private nearest(items: TimedItem[], max: number): FeedItem[] {
+    const now = this.ctx.now().getTime();
+    const rank = ({ item }: TimedItem) => (item.tone === 'warning' || item.tone === 'danger' ? 0 : item.mine ? 1 : 2);
+    const distance = ({ at }: TimedItem) => Math.abs(at.getTime() - now);
+    return items
+      .sort((a, b) => rank(a) - rank(b) || distance(a) - distance(b) || a.item.id.localeCompare(b.item.id))
+      .slice(0, max)
+      .sort((a, b) => a.at.getTime() - b.at.getTime() || Number(b.item.allDay) - Number(a.item.allDay) || a.item.id.localeCompare(b.item.id))
+      .map((i) => i.item);
   }
 
   kinds(viewer: SessionUser): { id: string; label: string }[] {
@@ -198,14 +217,15 @@ export class SuiteItems {
     const t = TEXT[viewer.locale];
     const zone = this.ctx.config.timeZone;
     const now = this.ctx.now();
-    const { decided, requests } = await this.events(viewer, since, now);
+    const decided = await this.decisions(viewer, since, now);
+    const requests = (await this.toDecide(viewer)).filter((a) => a.createdAt >= since && a.createdAt <= now);
     const found: (Omit<NotificationItem, 'time'> & { at: Date })[] = [
       ...requests.map((a) => ({
-        at: a.at,
+        at: a.createdAt,
         id: `request:${a.id}`,
         kind: 'absence_to_decide',
         severity: 'warning' as const,
-        title: limit(fill(t.asked, a.name)),
+        title: limit(fill(t.asked, a.employeeName)),
         detail: period(a, viewer.locale),
         url: this.url('/approvals'),
       })),
@@ -241,8 +261,13 @@ export class SuiteItems {
       .map(({ at, ...item }) => ({ ...item, time: rfc3339(at, zone) }));
   }
 
-  /** Decisions of others on the person's own absences, and open requests that wait for the person, from a time range. */
-  private async events(viewer: SessionUser, from: Date, to: Date) {
+  /** The requests on the approvals page of the application, which only supervisors and administrators have. */
+  private async toDecide(viewer: SessionUser) {
+    return hasRole(viewer.role, 'supervisor') ? this.absences.pending(viewer) : [];
+  }
+
+  /** Decisions of others on the person's own absences in a time range. */
+  private async decisions(viewer: SessionUser, from: Date, to: Date) {
     const { rows } = await this.ctx.db.query<Period & { status: 'approved' | 'rejected' | 'cancelled'; at: Date }>(
       `SELECT id, start_date AS "startDate", end_date AS "endDate", status, decided_at AS at
          FROM absences
@@ -250,12 +275,7 @@ export class SuiteItems {
         ORDER BY decided_at DESC, id LIMIT $5`,
       [viewer.employeeId, viewer.userId, from, to, MAX_NOTIFICATIONS],
     );
-    const requests = hasRole(viewer.role, 'supervisor')
-      ? (await this.absences.pending(viewer))
-          .filter((a) => a.createdAt >= from && a.createdAt <= to)
-          .map((a) => ({ id: a.id, startDate: a.startDate, endDate: a.endDate, name: a.employeeName, at: a.createdAt }))
-      : [];
-    return { decided: rows, requests };
+    return rows;
   }
 
   /** Employments that end in a period without a new one after them, of the people whose employments the viewer looks after. */

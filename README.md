@@ -186,6 +186,9 @@ others read from it.
 **Example of the dashboard**: a supervisor opens the suite in the morning, sees that a request waits, and decides on it
 here.
 
+**Example of Today**: a request that came last week stays under *Overdue or waiting* on the supervisor's dashboard until
+someone decides on it. From the next release; in 0.1.1 it is there only on the day it came.
+
 **Example of the calendar**: a supervisor plans next week in Business Calendar and sees who of the team is away, without
 the reason.
 

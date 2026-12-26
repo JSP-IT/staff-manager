@@ -6,8 +6,16 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- The dashboard's Today shows an absence request that waits for your decision until someone decides on it, not only on the
+  day it came. Your own requests that wait are there too.
+- Today can show only your own matters.
+
 ### Changed
 
+- The dashboard's Today shows the same people away as its number and the calendar of the application: your team, and for
+  an administrator everyone. Earlier the number could be larger than the list. Calendar subscriptions stay as they were.
 - The README tells which operating modes there are, what happens when something is not available, and what is exchanged
   with the other apps of the suite.
 

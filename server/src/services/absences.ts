@@ -3,7 +3,7 @@ import { addDays, countWeekdays, monthDays } from '../dates.ts';
 import { violatedConstraint, type Queryable } from '../db/database.ts';
 import { conflict, forbidden, HttpError, notFound } from '../errors.ts';
 import type { AppContext } from '../http.ts';
-import { absenceActions, absencesVisibleFrom, decidesAbsences, relationTo, type AbsenceRecord, type AbsenceStatus, type Viewer } from '../policy.ts';
+import { absenceActions, absencesVisibleFrom, decidesAbsences, relationTo, seesDaysAway, type AbsenceRecord, type AbsenceStatus, type Viewer } from '../policy.ts';
 import type { NewAbsence } from '../validation.ts';
 import { returnBalance, useBalance } from './balances.ts';
 import type { EmployeeService } from './employees.ts';
@@ -25,6 +25,16 @@ export interface PendingAbsence extends VisibleAbsence {
   othersAway: string[];
   /** Days that approving would use, and what would be left. Null when the type has no balance. */
   balance: { uses: number; left: number } | null;
+}
+
+/** An approved absence as the calendar tells it: who and when. */
+export interface DaysAway {
+  id: number;
+  startDate: string;
+  endDate: string;
+  employeeId: number;
+  name: string;
+  supervisorId: number | null;
 }
 
 export class AbsenceService {
@@ -76,6 +86,16 @@ export class AbsenceService {
           balance: weekdays.length > 0 ? { uses, left: days - uses } : null,
         };
       });
+  }
+
+  /** The viewer's own requests that wait for someone's decision. */
+  async ownPending(viewer: Viewer): Promise<{ id: number; startDate: string; endDate: string; createdAt: Date }[]> {
+    const { rows } = await this.ctx.db.query<{ id: number; startDate: string; endDate: string; createdAt: Date }>(
+      `SELECT id, start_date AS "startDate", end_date AS "endDate", created_at AS "createdAt"
+         FROM absences WHERE employee_id = $1 AND status = 'pending' ORDER BY created_at, id`,
+      [viewer.employeeId],
+    );
+    return rows;
   }
 
   /**
@@ -160,12 +180,25 @@ export class AbsenceService {
     );
     const people = new Map<number, { employeeId: number; name: string; days: { startDate: string; endDate: string }[] }>();
     for (const row of rows) {
-      if (!row.sameTeam && relationTo(viewer, { id: row.employeeId, supervisorId: row.supervisorId }) === 'colleague') continue;
+      if (!seesDaysAway(viewer, { id: row.employeeId, supervisorId: row.supervisorId }, row.sameTeam)) continue;
       const person = people.get(row.employeeId) ?? { employeeId: row.employeeId, name: row.name, days: [] };
       people.set(row.employeeId, person);
       if (row.startDate && row.endDate) person.days.push({ startDate: row.startDate, endDate: row.endDate });
     }
     return [...people.values()];
+  }
+
+  /** The absences in the calendar that touch a period, for the same people as in it, with their whole length. */
+  async away(viewer: Viewer, from: string, to: string): Promise<DaysAway[]> {
+    const { rows } = await this.ctx.db.query<DaysAway & { sameTeam: boolean }>(
+      `SELECT a.id, a.start_date AS "startDate", a.end_date AS "endDate", e.id AS "employeeId", e.name, e.supervisor_id AS "supervisorId",
+              COALESCE(e.team_id = (SELECT team_id FROM employees WHERE id = $3), false) AS "sameTeam"
+         FROM absences a JOIN employees e ON e.id = a.employee_id AND e.archived_at IS NULL
+        WHERE a.status = 'approved' AND a.start_date <= $2 AND a.end_date >= $1
+        ORDER BY a.id`,
+      [from, to, viewer.employeeId],
+    );
+    return rows.filter((a) => seesDaysAway(viewer, { id: a.employeeId, supervisorId: a.supervisorId }, a.sameTeam));
   }
 
   private async write<T>(fn: (tx: Queryable) => Promise<T>): Promise<T> {

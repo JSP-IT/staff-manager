@@ -15,7 +15,7 @@ They exist only when [single sign-on](../README.md#single-sign-on) is on and ans
 | Endpoint | Role | Purpose |
 | --- | --- | --- |
 | `GET /api/suite/summary` | any | Numbers for the dashboard |
-| `GET /api/suite/feed` | any | The person's day |
+| `GET /api/suite/feed` | any | The day, as the person sees it in the app |
 | `GET /api/suite/agenda` | any | The person's days in a period |
 | `GET /api/suite/notifications` | any | What needs the person's attention |
 | `GET /api/suite/demo` | any | Whether there is example data |
@@ -63,14 +63,22 @@ An error is `{"error": "...", "message": "..."}`:
 `GET /api/suite/feed?date=2027-02-10&tz=Europe/Helsinki`. Both parameters are optional: today, and the time zone of the
 app. `GET /api/suite/agenda?from=2027-02-01&to=2027-02-28&tz=Europe/Helsinki` needs a period of at most 92 days.
 
-| Item | `kind` | `id` |
-| --- | --- | --- |
-| An approved absence of the person or of their report, one for each day | `agenda` | `absence:12:2027-02-10` |
-| The last day of an employment without a new one after it, for the supervisor and administrators | `agenda` | `employment_end:5` |
-| A decision of someone else on the person's own absence | `activity` | `decision:12` |
-| An open request that the person may decide on | `activity` | `request:13` |
+| Item | `kind` | `id` | `mine` |
+| --- | --- | --- | --- |
+| An approved absence, one item for each day | `agenda` | `absence:12:2027-02-10` | The person's own |
+| The last day of an employment without a new one after it, for the supervisor and administrators | `agenda` | `employment_end:5` | Their own or their report's |
+| A request that the person may decide on, on the day it came until someone decides, `warning` | `agenda` | `request:13` | Always |
+| The person's own request that waits for a decision, on the day it was made, `warning` | `agenda` | `own_request:14` | Always |
+| A decision of someone else on the person's own absence | `activity` | `decision:12` | Always |
 
-The agenda has only the first two. The feed has at most 50 items, and the agenda 500.
+- **Without `scope`** the agenda has only the absences of the person and of their reports, and the employments. This is for
+  a personal calendar.
+- **`scope=all`** in the agenda adds the requests, and the absences of everyone whom the person sees in the calendar of the
+  app: the own team, or everyone for an administrator. Another value is the same as none. The feed is always like this.
+- **The same as the summary:** the requests are those that `absences_to_decide` and `own_requests` count, and the absences
+  of today those that `away_today` counts.
+- The feed has at most 50 items, and the agenda 500. When there are more, what waits is kept first, then the person's own,
+  and then the nearest to today.
 
 ## Notifications
 

@@ -128,14 +128,15 @@ describe('what the dashboard shows', () => {
       app: 'staff-manager',
       date: '2026-12-28',
       items: [
-        { id: 'absence:1:2026-12-28', kind: 'agenda', time: '2026-12-28T00:00:00+02:00', allDay: true, title: 'Olet poissa', detail: '28.12.2026 – 30.12.2026', tone: 'neutral', url: `${PUBLIC_URL}/absences` },
-        { id: 'decision:1', kind: 'activity', time: '2026-12-28T12:05:00+02:00', allDay: false, title: 'Poissaolosi hyväksyttiin', detail: '28.12.2026 – 30.12.2026', tone: 'good', url: `${PUBLIC_URL}/absences` },
+        { id: 'absence:1:2026-12-28', kind: 'agenda', time: '2026-12-28T00:00:00+02:00', allDay: true, title: 'Olet poissa', detail: '28.12.2026 – 30.12.2026', tone: 'neutral', url: `${PUBLIC_URL}/absences`, mine: true },
+        { id: 'own_request:2', kind: 'agenda', time: '2026-12-28T00:00:00+02:00', allDay: true, title: 'Poissaolohakemuksesi odottaa päätöstä', detail: '1.2.2027', tone: 'warning', url: `${PUBLIC_URL}/absences`, mine: true },
+        { id: 'decision:1', kind: 'activity', time: '2026-12-28T12:05:00+02:00', allDay: false, title: 'Poissaolosi hyväksyttiin', detail: '28.12.2026 – 30.12.2026', tone: 'good', url: `${PUBLIC_URL}/absences`, mine: true },
       ],
     });
     const items = (await bossSuite('GET', '/feed?date=2026-12-28&tz=America/New_York')).body.items;
     expect(items.map((i: { title: string; time: string }) => [i.title, i.time])).toEqual([
       ['Worker is away', '2026-12-28T00:00:00-05:00'],
-      ['Worker asks for an absence', '2026-12-28T05:05:00-05:00'],
+      ['Worker asks for an absence', '2026-12-28T00:00:00-05:00'],
     ]);
     expect((await workerSuite('GET', '/feed?date=2026-12-27')).body.items).toEqual([]);
     // Nothing from the future, although the day goes on.
@@ -179,7 +180,7 @@ describe('what the dashboard shows', () => {
 
   it('nothing tells the type of an absence, its note or the reason', async () => {
     for (const s of [bossSuite, workerSuite, adminSuite]) {
-      for (const path of ['/summary', '/feed', '/agenda?from=2026-12-01&to=2027-02-28', '/notifications']) {
+      for (const path of ['/summary', '/feed', '/agenda?from=2026-12-01&to=2027-02-28', '/agenda?from=2026-12-01&to=2027-02-28&scope=all', '/notifications']) {
         expect(JSON.stringify((await s('GET', path)).body)).not.toMatch(/secret|leave|loma/i);
       }
     }
