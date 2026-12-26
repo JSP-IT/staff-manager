@@ -96,7 +96,7 @@ Each [release](https://github.com/JSP-IT/staff-manager/releases) has an image fo
 building one:
 
 ```bash
-docker pull ghcr.io/jsp-it/staff-manager:0.1
+docker pull ghcr.io/jsp-it/staff-manager:0.2
 docker tag ghcr.io/jsp-it/staff-manager:0.2 staff-manager
 docker compose up -d --no-build
 ```
