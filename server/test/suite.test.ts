@@ -217,7 +217,7 @@ describe('example data', () => {
   it('can be added, replaced and removed without touching anything real', async () => {
     const w = await ssoWorld(provider.get());
     const admin = await w.person('Admin', 'admin');
-    await admin.api('POST', '/api/teams', { name: 'Example team' });
+    await admin.api('POST', '/api/teams', { name: 'Installations' });
     await w.db.query("UPDATE absence_types SET balance_weekdays = '{1,2,3,4,5}' WHERE id = 1");
     const [en, fi] = [await suite(w, provider.get(), claims('admin', 'admin')), await suite(w, provider.get(), claims('admin', 'admin'), 'fi')];
     const real = async () => (await w.db.query('SELECT name, team_id, supervisor_id FROM employees WHERE NOT demo ORDER BY id')).rows;
@@ -226,20 +226,20 @@ describe('example data', () => {
 
     expect((await en('GET', '/demo')).body).toEqual({ contract: 1, app: 'staff-manager', demo: { present: false, items: 0 } });
     const added = await en('POST', '/demo?tz=Europe/Helsinki');
-    expect(added.body.demo).toMatchObject({ present: true, items: 14 });
-    expect(await teams()).toEqual(['Example team', 'Example team 2']);
+    expect(added.body.demo).toMatchObject({ present: true, items: 54 });
+    expect(await teams()).toEqual(['Installations', 'Installations 2', 'Office', 'Sales and customer service', 'Warehouse and café']);
     expect((await fi('POST', '/demo')).body).toEqual(added.body);
-    expect(await teams()).toEqual(['Example team', 'Esimerkkitiimi']);
+    expect(await teams()).toEqual(['Installations', 'Asennus', 'Toimisto', 'Myynti ja asiakaspalvelu', 'Varasto ja kahvila']);
     // The dashboard has something to show at once, and nobody can sign in as the invented people.
     expect((await en('GET', '/summary')).body.items).toMatchObject([{ id: 'absences_to_decide', value: 1 }, { value: 0 }, { id: 'away_today', value: 1 }]);
     const { rows } = await w.db.query<{ user_id: number | null; work_email: string }>('SELECT user_id, work_email FROM employees WHERE demo');
     expect(rows.every((e) => e.user_id === null && e.work_email.endsWith('@demo.invalid'))).toBe(true);
 
     // A real person who was put into the example team or under an invented supervisor stays, without them.
-    await w.db.query('UPDATE employees SET team_id = (SELECT id FROM teams WHERE demo), supervisor_id = (SELECT min(id) FROM employees WHERE demo) WHERE NOT demo');
+    await w.db.query('UPDATE employees SET team_id = (SELECT min(id) FROM teams WHERE demo), supervisor_id = (SELECT min(id) FROM employees WHERE demo) WHERE NOT demo');
     expect((await en('DELETE', '/demo')).body.demo).toEqual({ present: false, items: 0 });
     expect(await real()).toEqual(before);
-    expect(await teams()).toEqual(['Example team']);
+    expect(await teams()).toEqual(['Installations']);
     expect((await w.db.query("SELECT action FROM audit_log WHERE action LIKE 'suite.%' ORDER BY id")).rows.map((r) => r.action)).toEqual(['suite.demo_add', 'suite.demo_add', 'suite.demo_remove']);
   });
 
@@ -249,12 +249,12 @@ describe('example data', () => {
     await w.db.query("UPDATE users SET disabled = true WHERE name = 'Closed'");
     const admin = await suite(w, provider.get(), claims('admin', 'admin'));
     await admin('POST', '/demo');
-    const { rows } = await w.db.query<{ supervisor_id: number }>('SELECT supervisor_id FROM employees WHERE demo');
+    const { rows } = await w.db.query<{ supervisor_id: number }>(`SELECT supervisor_id FROM employees WHERE demo AND team_id = (SELECT id FROM teams WHERE name = 'Installations')`);
     expect(rows.map((e) => e.supervisor_id)).toEqual([boss.id, boss.id, boss.id]);
     expect(closed.id).toBeLessThan(boss.id);
 
     const [request] = (await boss.api('GET', '/api/absences/pending')).body;
-    expect(request).toMatchObject({ employeeName: 'Kerttu Esimerkki', actions: ['decide'] });
+    expect(request).toMatchObject({ employeeName: 'Kerttu Laakso', actions: ['decide'] });
     expect((await other.api('GET', '/api/absences/pending')).body).toEqual([]);
     await admin('DELETE', '/demo');
     expect((await boss.api('GET', '/api/absences/pending')).body).toEqual([]);
@@ -265,6 +265,6 @@ describe('example data', () => {
     const w = await ssoWorld(provider.get());
     await w.db.query('UPDATE absence_types SET active = false');
     const admin = await suite(w, provider.get(), claims('admin', 'admin'));
-    expect((await admin('POST', '/demo')).body.demo).toEqual({ present: true, items: 7 });
+    expect((await admin('POST', '/demo')).body.demo).toEqual({ present: true, items: 36 });
   });
 });

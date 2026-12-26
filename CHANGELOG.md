@@ -8,6 +8,9 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Changed
 
+- The example data that JSP-IT Business Suite adds is now that of the example company the suite's apps share: its
+  sixteen people in four teams, among them the newcomers in Employee Onboarding. The example trainee has enough
+  leave for the request that waits for a decision.
 - The example team of the suite is under a real supervisor, when there is one, so that they can try deciding a request.
 
 ## [0.1.0] - 2026-12-25
