@@ -30,6 +30,18 @@ function IsolatedBadge() {
   );
 }
 
+/** The way back to the suite's dashboard, first in the header. The name for screen readers is whole also when the text is short. */
+function SuiteLink({ url, className }: { url: string; className: string }) {
+  const { t } = useI18n();
+  return (
+    <a className={`suite-link ${className}`} href={`${url}/`} aria-label={t('nav.suite')}>
+      <ArrowLeft size={16} aria-hidden="true" />
+      <span className="suite-link__long">{t('nav.suite')}</span>
+      <span className="suite-link__short">{t('nav.suiteShort')}</span>
+    </a>
+  );
+}
+
 export function Layout({ children }: { children: ReactNode }) {
   const { t, locale } = useI18n();
   const { user, isAdmin, signOut, status } = useAuth();
@@ -86,6 +98,7 @@ export function Layout({ children }: { children: ReactNode }) {
         >
           {open ? <X size={22} /> : <Menu size={22} />}
         </button>
+        {status?.suiteUrl && <SuiteLink url={status.suiteUrl} className="topbar__suite" />}
         <span className="topbar__brand">
           <Logo size={26} /> {t('app.name')}
         </span>
@@ -93,6 +106,12 @@ export function Layout({ children }: { children: ReactNode }) {
         {suite.bar && <SuiteBell bar={suite.bar} className="topbar__bell" />}
       </header>
       <aside id="sidebar" className="sidebar">
+        {status?.suiteUrl && (
+          <div className="sidebar__suite-row">
+            <SuiteLink url={status.suiteUrl} className="sidebar__suite" />
+            {suite.bar && <SuiteBell bar={suite.bar} className="sidebar__bell" />}
+          </div>
+        )}
         <div className="sidebar__brand">
           <Logo size={34} />
           <div>
@@ -101,14 +120,6 @@ export function Layout({ children }: { children: ReactNode }) {
             {status?.isolated && <IsolatedBadge />}
           </div>
         </div>
-        {status?.suiteUrl && (
-          <div className="sidebar__suite-row">
-            <a className="sidebar__suite" href={status.suiteUrl} aria-label={t('nav.suiteLabel')}>
-              <ArrowLeft size={16} aria-hidden="true" /> {t('nav.suite')}
-            </a>
-            {suite.bar && <SuiteBell bar={suite.bar} className="sidebar__bell" />}
-          </div>
-        )}
         <nav aria-label={t('nav.main')}>
           <ul className="nav">
             {links.map((l) => (

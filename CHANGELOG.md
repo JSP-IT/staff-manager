@@ -14,6 +14,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Changed
 
+- The link back to JSP-IT Business Suite is always the first thing in the header, also on a phone, where it was only
+  inside the menu.
 - The dashboard's Today shows the same people away as its number and the calendar of the application: your team, and for
   an administrator everyone. Earlier the number could be larger than the list. Calendar subscriptions stay as they were.
 - The README tells which operating modes there are, what happens when something is not available, and what is exchanged

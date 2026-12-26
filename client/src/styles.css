@@ -214,20 +214,31 @@ a:hover {
   fill: #4b5cd0;
 }
 
-.sidebar__suite {
+/* The link back to the suite: first in the sidebar, or in the top bar on small screens. */
+.suite-link {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  align-self: flex-start;
+  flex: none;
+  min-height: 36px;
   padding: 4px 8px;
   border-radius: 8px;
   font-size: 0.85rem;
-  color: var(--sidebar-muted);
+  white-space: nowrap;
+  color: var(--sidebar-text);
   text-decoration: none;
 }
-.sidebar__suite:hover {
+.suite-link:hover,
+.suite-link:focus-visible {
   color: #fff;
   background: rgb(255 255 255 / 6%);
+  text-decoration: underline;
+}
+.suite-link:focus-visible {
+  outline-color: var(--sidebar-accent);
+}
+.suite-link__short {
+  display: none;
 }
 .sidebar__suite-row {
   display: flex;
@@ -413,6 +424,20 @@ a:hover {
   display: none;
 }
 
+@media (max-width: 640px) {
+  .suite-link__long {
+    display: none;
+  }
+  .suite-link__short {
+    display: inline;
+  }
+}
+@media (max-width: 380px) {
+  .topbar__suite + .topbar__brand .logo {
+    display: none;
+  }
+}
+
 @media (max-width: 960px) {
   .shell {
     grid-template-columns: 1fr;
@@ -436,11 +461,14 @@ a:hover {
     gap: 10px;
     font-weight: 650;
   }
+  .topbar__suite {
+    min-height: 44px;
+  }
   .topbar__bell {
     display: inline-grid;
     margin-left: auto;
   }
-  .sidebar__bell {
+  .sidebar__suite-row {
     display: none;
   }
   .topbar .icon-button {
