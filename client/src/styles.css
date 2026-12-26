@@ -793,7 +793,8 @@ fieldset:disabled textarea {
 }
 .form-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Two columns, or one where a date would not fit in half of the room. */
+  grid-template-columns: repeat(auto-fit, minmax(max(min(160px, 100%), 50% - 10px), 1fr));
   column-gap: 20px;
   align-items: start;
 }
