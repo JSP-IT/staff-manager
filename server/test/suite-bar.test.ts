@@ -18,11 +18,22 @@ const BAR = {
 let server: Server;
 let internal: string;
 const asked: { path: string; token: string | undefined; lang: string | undefined }[] = [];
+/** The languages it is told, and its answer to them. */
+const told: string[] = [];
+let languageStatus: number;
 let answer: { status: number; body: unknown };
 beforeAll(async () => {
   server = createServer((req, res) => {
     asked.push({ path: `${req.method} ${req.url}`, token: req.headers.authorization, lang: req.headers['accept-language'] });
     if (req.method === 'POST') return void res.writeHead(204).end();
+    if (req.method === 'PUT') {
+      let body = '';
+      req.on('data', (chunk) => (body += chunk));
+      return void req.on('end', () => {
+        told.push(body);
+        res.writeHead(languageStatus).end();
+      });
+    }
     res.writeHead(answer.status, { 'Content-Type': 'application/json', Location: 'https://evil.example/' }).end(JSON.stringify(answer.body));
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
@@ -31,6 +42,8 @@ beforeAll(async () => {
 afterAll(() => new Promise((done) => server.close(done)));
 beforeEach(() => {
   asked.length = 0;
+  told.length = 0;
+  languageStatus = 204;
   answer = { status: 200, body: BAR };
 });
 
@@ -91,6 +104,66 @@ describe('the bell and the messages', () => {
     const { api } = await start(TOKENS, { SUITE_URL: '', SUITE_INTERNAL_URL: '' });
     expect((await api('GET', '/api/auth/status')).body).toMatchObject({ suiteUrl: null, suiteBar: false });
     expect((await api('GET', '/api/suite-bar')).status).toBe(204);
+    expect(asked).toEqual([]);
+  });
+});
+
+describe('the language of the suite', () => {
+  const answerIn = (language?: unknown) => (answer = { status: 200, body: { ...BAR, language } });
+  const later = (w: { clock: { now: Date } }) => (w.clock.now = new Date(w.clock.now.getTime() + 61_000));
+
+  it('goes to the page as fi or en, and the page saves it without telling it back', async () => {
+    answerIn('fi');
+    const { w, api } = await start();
+    expect((await api('GET', '/api/suite-bar')).body.language).toBe('fi');
+    expect((await api('PATCH', '/api/me', { locale: 'fi', fromSuite: true })).status).toBe(204);
+    expect((await api('GET', '/api/auth/status')).body.user.locale).toBe('fi');
+    expect(told).toEqual([]);
+    for (const other of [undefined, null, '', 'sv', 'FI', 1, ['fi']]) {
+      answerIn(other);
+      later(w);
+      expect((await api('GET', '/api/suite-bar')).body).not.toHaveProperty('language');
+    }
+  });
+
+  it('is told to the dashboard when the person uses the switch here, and the kept answer is forgotten', async () => {
+    answerIn('en');
+    const { api } = await start();
+    await api('GET', '/api/suite-bar');
+    expect((await api('PATCH', '/api/me', { locale: 'fi' })).status).toBe(204);
+    expect(told).toEqual(['{"language":"fi"}']);
+    expect(asked.at(-1)).toEqual({ path: 'PUT /api/suite-bar/language', token: 'Bearer token-1', lang: 'fi' });
+    answerIn('fi');
+    expect((await api('GET', '/api/suite-bar')).body.language).toBe('fi');
+    // Back again: the first answer in English is not used.
+    await api('PATCH', '/api/me', { locale: 'en' });
+    answerIn('en');
+    expect((await api('GET', '/api/suite-bar')).body.language).toBe('en');
+    expect(asked.filter((a) => a.path === 'GET /api/suite-bar')).toHaveLength(3);
+  });
+
+  it('changes here also when the dashboard refuses, and its older language does not turn it back', async () => {
+    languageStatus = 503;
+    answerIn('en');
+    const { w, api } = await start();
+    expect((await api('PATCH', '/api/me', { locale: 'fi' })).status).toBe(204);
+    expect((await api('GET', '/api/auth/status')).body.user.locale).toBe('fi');
+    expect((await api('GET', '/api/suite-bar')).body).not.toHaveProperty('language');
+    // Once the dashboard agrees, it is followed again.
+    for (const language of ['fi', 'en']) {
+      answerIn(language);
+      later(w);
+      expect((await api('GET', '/api/suite-bar')).body.language).toBe(language);
+    }
+  });
+
+  it('is not sent for a password session or without the address of the dashboard', async () => {
+    const { w } = await start();
+    const local = await w.person('Local', 'employee');
+    expect((await local.api('PATCH', '/api/me', { locale: 'fi' })).status).toBe(204);
+    const { api } = await start(TOKENS, { SUITE_URL: '', SUITE_INTERNAL_URL: '' });
+    expect((await api('PATCH', '/api/me', { locale: 'fi' })).status).toBe(204);
+    expect((await api('GET', '/api/auth/status')).body.user.locale).toBe('fi');
     expect(asked).toEqual([]);
   });
 });

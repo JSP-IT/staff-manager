@@ -49,7 +49,7 @@ export interface RouteAccess {
   access: Access;
 }
 
-/** Whether the route is for JSP-IT Business Suite. Such a route never looks at the session cookie. */
+/** Whether the route is for Business Suite. Such a route never looks at the session cookie. */
 export function isForSuite(req: FastifyRequest): boolean {
   const level = req.routeOptions.config.access;
   return level === 'suite' || level === 'suiteAdmin';

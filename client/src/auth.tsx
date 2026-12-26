@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, browser, UNAUTHENTICATED_EVENT } from './api/client.ts';
 import type { AuthStatus, Locale, User } from './api/types.ts';
 import { useI18n } from './i18n/index.tsx';
@@ -11,7 +11,10 @@ interface Auth {
   sessionExpired: boolean;
   refresh: () => Promise<void>;
   signOut: () => Promise<void>;
-  setLocale: (l: Locale) => Promise<void>;
+  /** Changes the language and saves it. `fromSuite`: it comes from the suite bar, so the dashboard is not told. */
+  setLocale: (l: Locale, fromSuite?: boolean) => Promise<void>;
+  /** Settles when the last chosen language is saved; another promise after every change. */
+  localeSaved: () => Promise<void>;
   isAdmin: boolean;
 }
 
@@ -61,18 +64,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const user = status?.user ?? null;
   const signedIn = user !== null;
+  const saved = useRef<Promise<void>>(Promise.resolve());
+  const localeSaved = useCallback(() => saved.current, []);
   const setLocale = useCallback(
-    async (l: Locale) => {
+    async (l: Locale, fromSuite = false) => {
       setUiLocale(l);
       if (!signedIn) return;
       setStatus((s) => (s?.user ? { ...s, user: { ...s.user, locale: l } } : s));
-      await api.patch('/api/me', { locale: l }).catch(() => undefined);
+      // One at a time, so that the last choice is saved last.
+      const save = saved.current.then(() => api.patch('/api/me', { locale: l, ...(fromSuite ? { fromSuite } : {}) })).then(
+        () => undefined,
+        () => undefined,
+      );
+      saved.current = save;
+      await save;
     },
     [signedIn, setUiLocale],
   );
 
   return (
-    <AuthContext.Provider value={{ status, user, failed, sessionExpired, refresh, signOut, setLocale, isAdmin: user?.role === 'admin' }}>
+    <AuthContext.Provider value={{ status, user, failed, sessionExpired, refresh, signOut, setLocale, localeSaved, isAdmin: user?.role === 'admin' }}>
       {children}
     </AuthContext.Provider>
   );

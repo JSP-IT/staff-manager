@@ -1,4 +1,4 @@
-// The interfaces of JSP-IT Business Suite, version 1 of its integration contract. `suite` routes take an access token
+// The interfaces of Business Suite, version 1 of its integration contract. `suite` routes take an access token
 // of the single sign-on provider and answer 404 without single sign-on. docs/api.md describes them.
 import type { FastifyInstance } from 'fastify';
 import { audit } from '../audit.ts';

@@ -30,14 +30,13 @@ function IsolatedBadge() {
   );
 }
 
-/** The way back to the suite's dashboard, first in the header. The name for screen readers is whole also when the text is short. */
-function SuiteLink({ url, className }: { url: string; className: string }) {
+/** The link back to Business Suite: first in the sidebar, and on small screens in the top bar, never only behind the menu. */
+function SuiteLink({ url }: { url: string }) {
   const { t } = useI18n();
   return (
-    <a className={`suite-link ${className}`} href={`${url}/`} aria-label={t('nav.suite')}>
+    <a className="suite-link" href={`${url}/`}>
       <ArrowLeft size={16} aria-hidden="true" />
-      <span className="suite-link__long">{t('nav.suite')}</span>
-      <span className="suite-link__short">{t('nav.suiteShort')}</span>
+      {t('nav.suite')}
     </a>
   );
 }
@@ -82,11 +81,16 @@ export function Layout({ children }: { children: ReactNode }) {
   ];
 
   return (
-    <div className={`shell ${open ? 'shell--menu-open' : ''}`}>
+    <div className={`shell ${open ? 'shell--menu-open' : ''} ${status?.suiteUrl ? 'shell--suite' : ''}`}>
       <a className="skip-link" href="#main">
         {t('app.skip')}
       </a>
       <header className="topbar">
+        {status?.suiteUrl && (
+          <div className="topbar__suite">
+            <SuiteLink url={status.suiteUrl} />
+          </div>
+        )}
         <button
           ref={menuButton}
           type="button"
@@ -98,7 +102,6 @@ export function Layout({ children }: { children: ReactNode }) {
         >
           {open ? <X size={22} /> : <Menu size={22} />}
         </button>
-        {status?.suiteUrl && <SuiteLink url={status.suiteUrl} className="topbar__suite" />}
         <span className="topbar__brand">
           <Logo size={26} /> {t('app.name')}
         </span>
@@ -108,7 +111,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <aside id="sidebar" className="sidebar">
         {status?.suiteUrl && (
           <div className="sidebar__suite-row">
-            <SuiteLink url={status.suiteUrl} className="sidebar__suite" />
+            <SuiteLink url={status.suiteUrl} />
             {suite.bar && <SuiteBell bar={suite.bar} className="sidebar__bell" />}
           </div>
         )}

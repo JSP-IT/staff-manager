@@ -1,4 +1,4 @@
-// What JSP-IT Business Suite shows about a person's work here: numbers, the day, the agenda and notifications. The
+// What Business Suite shows about a person's work here: numbers, the day, the agenda and notifications. The
 // type of an absence and what people have written about it are never in them, not even in the person's own.
 import type { SessionUser } from '../auth/sessions.ts';
 import type { Lang } from '../auth/sso-messages.ts';

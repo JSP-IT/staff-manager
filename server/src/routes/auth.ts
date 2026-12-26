@@ -40,6 +40,11 @@ const sameCode = (a: string, b: string) => {
   return timingSafeEqual(digest(a), digest(b));
 };
 
+/** Saves the person's language. */
+export async function saveLocale(ctx: Pick<AppContext, 'db' | 'now'>, userId: number, locale: 'fi' | 'en'): Promise<void> {
+  await ctx.db.query('UPDATE users SET locale = $2, updated_at = $3 WHERE id = $1', [userId, locale, ctx.now()]);
+}
+
 export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void {
   const policy = { idleMinutes: ctx.config.sessionIdleMinutes, maxHours: ctx.config.sessionMaxHours };
   const maxAge = ctx.config.sessionMaxHours * 3600;
@@ -143,8 +148,10 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
   });
 
   app.patch('/api/me', access('employee'), async (req, reply) => {
-    const { locale } = profileBody.parse(req.body);
-    await ctx.db.query('UPDATE users SET locale = $2, updated_at = $3 WHERE id = $1', [currentUser(req).userId, locale, ctx.now()]);
+    const { locale, fromSuite } = profileBody.parse(req.body);
+    await saveLocale(ctx, currentUser(req).userId, locale);
+    // The person's own choice holds in the whole suite: the dashboard is told, at most 3 seconds and errors ignored.
+    if (!fromSuite) await ctx.suiteBar?.tellLanguage(req.sessionToken!, locale, req.log);
     return reply.status(204).send();
   });
 

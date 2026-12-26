@@ -6,19 +6,24 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-26
+
 ### Added
 
 - The dashboard's Today shows an absence request that waits for your decision until someone decides on it, not only on the
   day it came. Your own requests that wait are there too.
 - Today can show only your own matters.
-- Signing out of JSP-IT Business Suite, or of any of its apps, now signs you out here too. Before, this application stayed
+- Signing out of Business Suite, or of any of its apps, now signs you out here too. Before, this application stayed
   signed in, also for the next person at a shared computer. Those who run single sign-on without the suite set the
   back-channel logout address at their provider. It works for sign-ins made after the update.
 
 ### Changed
 
-- The link back to JSP-IT Business Suite is always the first thing in the header, also on a phone, where it was only
-  inside the menu.
+- In Finnish, this application and the others of Business Suite are called by their Finnish names everywhere, as here
+  *Henkilöstö*. Earlier the names were partly in English.
+- The pages call the application Staff Manager in English, without the product name's JSP in front.
+- The link back to Business Suite is always the first thing in the header and says **Business Suite**, also on a
+  phone, where it was only inside the menu. The other texts of the application call the suite by the same name.
 - The dashboard's Today shows the same people away as its number and the calendar of the application: your team, and for
   an administrator everyone. Earlier the number could be larger than the list. Calendar subscriptions stay as they were.
 - The README tells which operating modes there are, what happens when something is not available, and what is exchanged
@@ -26,6 +31,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Fixed
 
+- The application follows the language chosen in Business Suite. It opened in its own older language. The language
+  you choose here now also holds on the dashboard and in the other apps.
 - On the narrowest phones the calendar's arrow to the next month was outside the screen, and the page of a person
   scrolled sideways.
 - On a small laptop the dates of the absence export in the settings were partly on top of each other.
@@ -61,6 +68,7 @@ First release.
 - Isolated mode without any outbound connections.
 - Finnish and English, light and dark theme, a Docker image, Compose with PostgreSQL, and sample data.
 
-[Unreleased]: https://github.com/JSP-IT/staff-manager/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/JSP-IT/staff-manager/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/JSP-IT/staff-manager/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/JSP-IT/staff-manager/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/JSP-IT/staff-manager/releases/tag/v0.1.0

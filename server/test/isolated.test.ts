@@ -46,6 +46,7 @@ describe('isolated mode', () => {
     expect((await w.anonymous('GET', '/api/suite/summary', undefined, { authorization: 'Bearer x' })).status).toBe(404);
     expect((await session('GET', '/api/suite-bar')).status).toBe(204);
     expect((await session('POST', '/api/suite-bar/messages/1/dismiss')).status).toBe(204);
+    expect((await session('PATCH', '/api/me', { locale: 'fi' })).status).toBe(204);
     expect((await session('POST', '/api/auth/logout')).body.logoutUrl).toBeNull();
     expect(connections).toBe(0);
   });

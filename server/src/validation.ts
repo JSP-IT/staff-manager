@@ -41,7 +41,8 @@ export const idParams = z.strictObject({ id: z.string().regex(/^[1-9]\d{0,15}$/)
 
 export const setupBody = z.strictObject({ name: line(120, 1), email, password, organizationName: line(120).default(''), locale, code: z.string().max(100).default('') });
 export const loginBody = z.strictObject({ email: z.string().max(254).transform((s) => s.normalize('NFC').trim().toLowerCase()), password: z.string().max(200) });
-export const profileBody = z.strictObject({ locale });
+/** `fromSuite`: the locale comes from the suite bar, so the dashboard already has it. */
+export const profileBody = z.strictObject({ locale, fromSuite: z.boolean().default(false) });
 export const passwordBody = z.strictObject({ currentPassword: z.string().max(200), newPassword: password });
 export const settingsBody = z.strictObject({ organizationName: line(120) });
 
@@ -132,7 +133,7 @@ export const retentionBody = z.strictObject({ archivedYears: years, absenceYears
 
 export const auditQuery = z.strictObject({ before: z.string().regex(/^[1-9]\d{0,15}$/).transform(Number).optional() });
 
-// Requests of JSP-IT Business Suite. A parameter that a later version of the contract adds is not an error.
+// Requests of Business Suite. A parameter that a later version of the contract adds is not an error.
 const tz = z
   .string()
   .max(64)

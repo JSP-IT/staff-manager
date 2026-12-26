@@ -1,6 +1,6 @@
 # Suite interfaces
 
-JSP-StaffManager offers the endpoints of the JSP-IT Business Suite integration contract, version 1, under `/api/suite/`.
+Staff Manager offers the endpoints of the Business Suite integration contract, version 1, under `/api/suite/`.
 They exist only when [single sign-on](../README.md#single-sign-on) is on and answer 404 otherwise, also in
 [isolated mode](../README.md#isolated-mode).
 

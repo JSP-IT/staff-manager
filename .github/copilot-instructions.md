@@ -1,7 +1,7 @@
 # Instructions for developers and AI agents
 
-JSP-StaffManager is a company's staff directory with employments, teams, absences and leave balances: a Fastify server in
-TypeScript (`server/`), a React client (`client/`) and PostgreSQL. It is one of the JSP-IT Business Suite apps.
+Staff Manager is a company's staff directory with employments, teams, absences and leave balances: a Fastify server in
+TypeScript (`server/`), a React client (`client/`) and PostgreSQL. It is one of the Business Suite apps.
 
 ## Build and test
 

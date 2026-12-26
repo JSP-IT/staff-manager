@@ -90,7 +90,7 @@ jobs:
             --label org.opencontainers.image.version="$version" \
             --label org.opencontainers.image.revision="${GITHUB_SHA}" \
             --label org.opencontainers.image.licenses=MIT \
-            --label org.opencontainers.image.title="JSP-StaffManager" \
+            --label org.opencontainers.image.title="Staff Manager" \
             --label org.opencontainers.image.description="Self-hosted directory of people, teams, employments and absences, with approvals and an audit trail" \
             --tag "$image:$version" --tag "$image:${version%.*}" \
             --push .

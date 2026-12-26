@@ -1,8 +1,8 @@
-# JSP-StaffManager with its database. Before the first start: cp .env.example .env, and set the password in it.
+# Staff Manager with its database. Before the first start: cp .env.example .env, and set the password in it.
 services:
   app:
     build: .
-    image: jsp-staffmanager
+    image: staff-manager
     restart: unless-stopped
     ports:
       # Only this computer. For others, put a reverse proxy with HTTPS in front.
@@ -13,7 +13,7 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-false}
       TIME_ZONE: ${TIME_ZONE:-Europe/Helsinki}
       SAMPLE_DATA: ${SAMPLE_DATA:-false}
-      # Single sign-on and JSP-IT Business Suite: see the README.
+      # Single sign-on and Business Suite: see the README.
       PUBLIC_URL: ${PUBLIC_URL:-}
       OIDC_ISSUER: ${OIDC_ISSUER:-}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
