@@ -88,14 +88,14 @@ A notification disappears when it no longer applies. A new decision on the same 
 
 ## Example data
 
-`POST /api/suite/demo?tz=Europe/Helsinki` adds a team of three invented people with employments and absences, in the
-language of the request, and replaces an earlier set. `DELETE` removes it. Only marked rows are removed: a real person
-who was put into the example team stays, without the team. The invented people have no accounts, and their addresses end
-with `demo.invalid`.
+`POST /api/suite/demo?tz=Europe/Helsinki` adds the example company that the suite's apps share: sixteen invented people in
+four teams, with employments, balances and absences, in the language of the request. It replaces an earlier set. `DELETE` removes it.
+Only marked rows are removed: a real person who was put into an example team stays, without the team. The invented people
+have no accounts, and their addresses end with `demo.invalid`.
 
-The team is under the first real supervisor, who then has a request to decide: a person with an account of the role
-supervisor. Without one the invented team lead is the supervisor, and administrators decide. After adding a supervisor, add
-the example data again.
+The first person of a team leads it. The Installations team is under the first real supervisor, who then has a request to
+decide: a person with an account of the role supervisor. Without one the invented team lead is the supervisor, and
+administrators decide. After adding a supervisor, add the example data again.
 
 ## Export and import
 
