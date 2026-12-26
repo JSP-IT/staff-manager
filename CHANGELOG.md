@@ -17,8 +17,11 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Changed
 
-- The link back to JSP-IT Business Suite is always the first thing in the header, also on a phone, where it was only
-  inside the menu.
+- In Finnish, this application and the others of JSP-IT Business Suite are called by their Finnish names everywhere, as here
+  *Henkilöstö*. Earlier the names were partly in English.
+- The pages call the application Staff Manager in English, without the product name's JSP in front.
+- The link back to JSP-IT Business Suite is always the first thing in the header and says **Business Suite**, also on a
+  phone, where it was only inside the menu. The other texts of the application call the suite by the same name.
 - The dashboard's Today shows the same people away as its number and the calendar of the application: your team, and for
   an administrator everyone. Earlier the number could be larger than the list. Calendar subscriptions stay as they were.
 - The README tells which operating modes there are, what happens when something is not available, and what is exchanged
@@ -26,6 +29,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Fixed
 
+- The application follows the language chosen in JSP-IT Business Suite. It opened in its own older language. The language
+  you choose here now also holds on the dashboard and in the other apps.
 - On the narrowest phones the calendar's arrow to the next month was outside the screen, and the page of a person
   scrolled sideways.
 - On a small laptop the dates of the absence export in the settings were partly on top of each other.

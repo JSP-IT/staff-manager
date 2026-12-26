@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bell, ExternalLink, X } from 'lucide-react';
 import { api } from '../api/client.ts';
 import type { SuiteBarMessage, SuiteBarState } from '../api/types.ts';
+import { useAuth } from '../auth.tsx';
 import { useI18n } from '../i18n/index.tsx';
 
 /** The page waits at most this long for the bar. */
@@ -34,9 +35,11 @@ export async function loadSuiteBar(): Promise<SuiteBarState | null> {
 /**
  * The bar while `enabled` (SUITE_URL with single sign-on): asked after the page has appeared, again every five minutes
  * while the tab is visible, and again when the language changes. `announcement` is the count in words when it grew
- * while the page was open, for a polite live region.
+ * while the page was open, for a polite live region. The page takes the language that the person has chosen in the suite;
+ * the texts change in place, so nothing typed is lost.
  */
 export function useSuiteBar(enabled: boolean, locale: string) {
+  const { setLocale, localeSaved } = useAuth();
   const [bar, setBar] = useState<SuiteBarState | null>(null);
   const [dismissed, setDismissed] = useState<number[]>([]);
   const [announcement, setAnnouncement] = useState('');
@@ -46,8 +49,14 @@ export function useSuiteBar(enabled: boolean, locale: string) {
     if (!enabled) return undefined;
     let active = true;
     const load = async () => {
+      // A language chosen here goes to the dashboard first. An answer asked before a new choice does not turn it back.
+      const saved = localeSaved();
+      await saved;
+      if (!active) return;
       const next = await loadSuiteBar();
       if (!active) return;
+      const wanted = next?.language === 'fi' || next?.language === 'en' ? next.language : null;
+      if (wanted && wanted !== locale && localeSaved() === saved) void setLocale(wanted, true);
       if (next) {
         if (lastUnread.current !== null && next.unread > lastUnread.current) setAnnouncement(next.unreadText);
         lastUnread.current = next.unread;
@@ -62,7 +71,7 @@ export function useSuiteBar(enabled: boolean, locale: string) {
       active = false;
       window.clearInterval(timer);
     };
-  }, [enabled, locale]);
+  }, [enabled, locale, setLocale, localeSaved]);
 
   /** Removes the banner on this page at once and tells the dashboard; a failure changes nothing here. */
   const dismiss = useCallback((id: number) => {

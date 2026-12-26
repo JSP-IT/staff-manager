@@ -55,3 +55,26 @@ describe('translations', () => {
     expect(unused).toEqual([]);
   });
 });
+
+describe('names of the apps', () => {
+  const english = [
+    'Business Checklists', 'Meeting Minutes', 'Office Booking', 'Contract Reminder', 'Document Expiry Tracker', 'Employee Onboarding',
+    'Quotation Calculator', 'Business Calendar', 'Price List Builder', 'Equipment Checkout', 'Handover Log', 'Cashflow Planner',
+    'Staff Manager', 'Timesheet', 'Expense Calculator', 'CSV and Excel Toolbox', 'Stock Counter', 'Mileage Tracker',
+  ];
+  const finnish = [
+    'Tarkistuslistat', 'Kokousmuistio', 'Tilavaraus', 'Sopimusmuistuttaja', 'Asiakirjaseuranta', 'Perehdytys',
+    'Tarjouslaskuri', 'Vuosikello', 'Hinnastotyökalu', 'Lainausrekisteri', 'Vuoronvaihto', 'Kassavirtasuunnittelu',
+    'Henkilöstö', 'Tuntikirjaus', 'Kululaskuri', 'CSV- ja Excel-työkalut', 'Inventaariolaskuri', 'Ajopäiväkirja',
+  ];
+
+  it("are in the language of the text, without the maker's name", () => {
+    expect(en['app.name']).toBe('Staff Manager');
+    expect(fi['app.name']).toBe('Henkilöstö');
+    for (const k of Object.keys(en) as MessageKey[]) {
+      for (const name of english) expect(fi[k], k).not.toContain(name);
+      for (const name of finnish) expect(en[k], k).not.toContain(name);
+      for (const text of [en[k], fi[k]]) expect(text, k).not.toMatch(/JSP-(?!IT Solutions)/);
+    }
+  });
+});

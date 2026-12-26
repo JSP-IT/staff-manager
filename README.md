@@ -11,7 +11,8 @@
 > **Part of [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite)** from its version 0.16.0: JSP-IT business apps as one self-hosted suite, with single sign-on, a shared dashboard and one Docker Compose setup. JSP-StaffManager also works on its own, as described below.
 
 A self-hosted application for a company's people: a directory, employments, teams, and absences with their approval.
-Each person sees only what they need. In Finnish and English, with PostgreSQL. No paid services, external APIs or telemetry.
+Each person sees only what they need. In Finnish and English, with PostgreSQL. The pages call it *Staff Manager*, and in
+Finnish the app is called *Henkilöstö*. No paid services, external APIs or telemetry.
 
 By JSP-IT Solutions.
 
@@ -208,8 +209,12 @@ data and move everything to another installation. [docs/api.md](docs/api.md) des
 
 | Variable | Meaning |
 | --- | --- |
-| `SUITE_URL` | The dashboard's address. Adds a link to it, the bell and the administrators' messages. |
+| `SUITE_URL` | The dashboard's address. Adds a link to it, the bell and the administrators' messages, and the language chosen in the suite. |
 | `SUITE_INTERNAL_URL` | The dashboard's address for calls from the server, when it is another one. |
+
+The application is in the language chosen on the dashboard or in any app of the suite, from the first page on, and it is
+saved as the person's language. A language chosen here goes to the dashboard, and so to the other apps. When the dashboard
+does not answer in 3 seconds, the language still changes here.
 
 How the apps of the suite work together:
 [app connections](https://github.com/JSP-IT/jsp-business-suite/blob/main/docs/app-connections.md).

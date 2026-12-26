@@ -1,5 +1,5 @@
 export const en = {
-  'app.name': 'JSP-StaffManager',
+  'app.name': 'Staff Manager',
   'app.tagline': 'People, teams and employments in one place, visible only to those who need them.',
   'app.skip': 'Skip to content',
   'app.isolated': 'Isolated',
@@ -17,8 +17,7 @@ export const en = {
   'nav.signOutFailed': 'Signing out failed, and you are still signed in. Try again.',
   'nav.openMenu': 'Open menu',
   'nav.closeMenu': 'Close menu',
-  'nav.suite': 'JSP-IT Business Suite',
-  'nav.suiteShort': 'Suite',
+  'nav.suite': 'Business Suite',
   'suiteBar.notifications': 'Notifications',
   'suiteBar.info': 'Notice',
   'suiteBar.warning': 'Warning',
@@ -110,7 +109,7 @@ export const en = {
   'auth.ssoText': 'Sign in with your organisation’s account.',
   'auth.orPassword': 'Or use a password.',
 
-  'setup.title': 'Set up JSP-StaffManager',
+  'setup.title': 'Set up Staff Manager',
   'setup.text': 'Create the first administrator. You can add people after this.',
   'setup.textAgain': 'No administrator can sign in, because everyone has used single sign-on and it is now off. Set a password here. If you have an account, use its email address.',
   'setup.code': 'Code',
@@ -366,7 +365,7 @@ export const en = {
   'settings.passwordChanged': 'Password changed. Your other sessions have ended.',
   'settings.signIn': 'Signing in',
   'settings.ssoNote': 'You sign in with single sign-on. Change your password there.',
-  'settings.isolated': 'Isolated mode: this application makes no outbound connections. Single sign-on and the features of JSP-IT Business Suite are off.',
+  'settings.isolated': 'Isolated mode: this application makes no outbound connections. Single sign-on and the features of Business Suite are off.',
   'settings.organization': 'Organisation',
   'settings.organizationName': 'Organisation name',
 };

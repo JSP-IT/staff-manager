@@ -80,14 +80,20 @@ export class SuiteCalls {
   }
 
   /**
-   * The dashboard's answer to a call with the person's access token, or null for anything but a success. Never throws,
-   * and follows no redirects.
+   * The dashboard's answer to a call with the person's access token, undefined for a success without content, or null
+   * for anything but a success. Never throws, and follows no redirects.
    */
-  async call(url: string, opts: { method: 'GET' | 'POST'; accessToken: string; lang: Lang; timeoutMs: number }, log?: Logger): Promise<unknown> {
+  async call(url: string, opts: { method: 'GET' | 'POST' | 'PUT'; accessToken: string; lang: Lang; timeoutMs: number; body?: unknown }, log?: Logger): Promise<unknown> {
     try {
       const res = await this.fetch(url, {
         method: opts.method,
-        headers: { Accept: 'application/json', 'Accept-Language': opts.lang, Authorization: `Bearer ${opts.accessToken}` },
+        headers: {
+          Accept: 'application/json',
+          'Accept-Language': opts.lang,
+          Authorization: `Bearer ${opts.accessToken}`,
+          ...(opts.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        },
+        ...(opts.body === undefined ? {} : { body: JSON.stringify(opts.body) }),
         redirect: 'error',
         signal: AbortSignal.timeout(opts.timeoutMs),
       });
@@ -96,7 +102,7 @@ export class SuiteCalls {
         // Read to the end, so that the connection can be used again.
         await res.body?.cancel();
         if (!res.ok) log?.info({ url, status: res.status }, 'JSP-IT Business Suite dashboard refused a call');
-        return null;
+        return res.status === 204 ? undefined : null;
       }
       return await res.json();
     } catch (err) {

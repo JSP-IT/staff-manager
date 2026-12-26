@@ -20,6 +20,9 @@ export function pickLang(header: string | undefined, fallback: Lang = 'en'): Lan
 
 export type SsoError = LinkRefusal | 'failed' | 'unavailable';
 
+/** The application's name in each language. */
+const APP_NAMES: Record<Lang, string> = { en: 'Staff Manager', fi: 'Henkilöstö' };
+
 const messages: Record<Lang, Record<SsoError | 'title' | 'back', string>> = {
   en: {
     title: 'Sign-in did not succeed',
@@ -55,7 +58,7 @@ export function ssoErrorPage(error: SsoError, lang: Lang): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>${escapeHtml(m.title)} – JSP-StaffManager</title>
+<title>${escapeHtml(m.title)} – ${escapeHtml(APP_NAMES[lang])}</title>
 <link rel="stylesheet" href="/auth/oidc/error.css">
 </head>
 <body>

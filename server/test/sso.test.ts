@@ -78,6 +78,20 @@ describe('linking a person to an account', () => {
 });
 
 describe('single sign-on', () => {
+  it('takes the language chosen in the suite before the first page, also over the saved one', async () => {
+    const w = await ssoWorld(provider.get());
+    const first = async (o: { lang?: string; suiteLang?: string }) => {
+      const { address, api } = await signIn(w, provider.get(), claims('maija', 'employee'), o);
+      return [address.searchParams.get('ui_locales'), (await api('GET', '/api/auth/status')).body.user.locale];
+    };
+    // A new person, whose browser is in English.
+    expect(await first({ lang: 'en', suiteLang: 'fi' })).toEqual(['fi', 'fi']);
+    // The saved language is the other one.
+    expect(await first({ lang: 'fi', suiteLang: 'en' })).toEqual(['en', 'en']);
+    // Without it, and with an unknown one, nothing changes.
+    for (const suiteLang of [undefined, '', 'sv', 'FI', 'fi&lang=fi']) expect(await first({ lang: 'fi', suiteLang })).toEqual([null, 'en']);
+  });
+
   it('goes to the provider with PKCE and comes back to the wanted page with a session', async () => {
     const w = await ssoWorld(provider.get());
     const s = await signIn(w, provider.get(), claims('maija', 'supervisor'), { next: '/approvals' });

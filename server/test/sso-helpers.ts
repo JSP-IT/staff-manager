@@ -34,9 +34,9 @@ export async function signIn(
   w: World,
   provider: FakeProvider,
   who: Claims,
-  o: { next?: string; lang?: string; tokens?: IssuedTokens; sign?: (c: Claims) => Promise<string>; state?: string; browser?: string } = {},
+  o: { next?: string; suiteLang?: string; lang?: string; tokens?: IssuedTokens; sign?: (c: Claims) => Promise<string>; state?: string; browser?: string } = {},
 ) {
-  const start = await w.app.inject({ method: 'GET', url: `/auth/oidc/login?next=${encodeURIComponent(o.next ?? '/')}` });
+  const start = await w.app.inject({ method: 'GET', url: `/auth/oidc/login?next=${encodeURIComponent(o.next ?? '/')}${o.suiteLang === undefined ? '' : `&lang=${o.suiteLang}`}` });
   expect(start.statusCode, start.body).toBe(303);
   const address = new URL(String(start.headers.location));
   const q = address.searchParams;

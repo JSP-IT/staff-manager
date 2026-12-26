@@ -116,12 +116,12 @@ describe('the suite bar', () => {
     const { calls } = start('/teams', inSuite, { 'GET /api/suite-bar': { body: bar }, 'POST /api/suite-bar/messages/7/dismiss': { status: 204 } });
     const bells = await screen.findAllByRole('link', { name: 'Notifications, 3 unread' });
     expect(bells[0]).toHaveAttribute('href', bar.panelUrl);
-    // First in the top bar of small screens, after the menu button, and first in the sidebar of wide ones.
-    const back = screen.getAllByRole('link', { name: 'JSP-IT Business Suite' });
+    // First in the top bar of small screens and in the sidebar of wide ones, always with the whole name.
+    const back = screen.getAllByRole('link', { name: 'Business Suite' });
     expect(back.map((a) => a.getAttribute('href'))).toEqual([`${SUITE}/`, `${SUITE}/`]);
-    expect(document.querySelector('.topbar a, .topbar__brand')).toBe(back[0]);
+    expect(document.querySelector('.topbar a, .topbar button, .topbar__brand')).toBe(back[0]);
     expect(document.querySelector('.sidebar a, .sidebar__brand')).toBe(back[1]);
-    expect(back[0]).toHaveTextContent('Suite');
+    for (const link of back) expect(link).toHaveTextContent(/^Business Suite$/);
     const main = within(screen.getByRole('main'));
     expect(main.getByText('<b>Break</b> at 8')).toBeInTheDocument();
     expect(main.getByText('Warning:')).toBeInTheDocument();
@@ -129,6 +129,46 @@ describe('the suite bar', () => {
     expect(main.queryByText('<b>Break</b> at 8')).not.toBeInTheDocument();
     expect(screen.getByRole('main')).toHaveFocus();
     expect(calls()).toContain('POST /api/suite-bar/messages/7/dismiss');
+  });
+
+  it('turns the page to the language of the suite in place, once, and saves it', async () => {
+    let locale = 'en';
+    const { calls } = start('/teams', {}, {
+      'GET /api/auth/status': () => ({ body: { setupRequired: false, ...inSuite, user: { ...user, locale } } }),
+      'GET /api/suite-bar': { body: { ...bar, messages: [], language: 'fi' } },
+      'PATCH /api/me': () => {
+        locale = 'fi';
+        return { status: 204 };
+      },
+    });
+    expect(await screen.findByRole('button', { name: 'Kirjaudu ulos' })).toBeInTheDocument();
+    await waitFor(() => expect(calls().filter((c) => c === 'GET /api/suite-bar')).toHaveLength(2));
+    await act(async () => undefined);
+    expect(calls().filter((c) => c === 'PATCH /api/me')).toHaveLength(1);
+    expect(vi.mocked(fetch).mock.calls.find(([url]) => url === '/api/me')![1]!.body).toBe('{"locale":"fi","fromSuite":true}');
+    expect(document.documentElement.lang).toBe('fi');
+  });
+
+  it('the switch here turns the page at once, and the bell is asked again only after the choice is saved', async () => {
+    let language = 'en';
+    const { calls } = start('/teams', inSuite, {
+      'GET /api/suite-bar': () => ({ body: { ...bar, messages: [], language } }),
+      'PATCH /api/me': { status: 204 },
+    });
+    await screen.findAllByRole('link', { name: /^Notifications/ });
+    language = 'fi';
+    await userEvent.click(screen.getByRole('button', { name: 'Suomi' }));
+    expect(await screen.findByRole('button', { name: 'Kirjaudu ulos' })).toBeInTheDocument();
+    const about = () => calls().filter((c) => c.endsWith('/api/me') || c.endsWith('/api/suite-bar'));
+    await waitFor(() => expect(about()).toEqual(['GET /api/suite-bar', 'PATCH /api/me', 'GET /api/suite-bar']));
+    expect(vi.mocked(fetch).mock.calls.find(([url]) => url === '/api/me')![1]!.body).toBe('{"locale":"fi"}');
+  });
+
+  it.each([undefined, 'sv'])('the page keeps its language when the suite says %s', async (language) => {
+    const { calls } = start('/teams', inSuite, { 'GET /api/suite-bar': { body: { ...bar, language } } });
+    await screen.findAllByRole('link', { name: /^Notifications/ });
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+    expect(calls()).not.toContain('PATCH /api/me');
   });
 
   it('tells a screen reader only when the count grows', async () => {
@@ -145,7 +185,7 @@ describe('the suite bar', () => {
   it.each([{ status: 204 }, { status: 500, body: {} }])('without an answer (%o) the page works and only the link is shown', async (answer) => {
     start('/teams', inSuite, { 'GET /api/suite-bar': answer });
     expect(await screen.findByRole('heading', { name: 'Teams' })).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: 'JSP-IT Business Suite' })).toHaveLength(2);
+    expect(screen.getAllByRole('link', { name: 'Business Suite' })).toHaveLength(2);
     expect(screen.queryByRole('link', { name: /Notifications/ })).not.toBeInTheDocument();
   });
 

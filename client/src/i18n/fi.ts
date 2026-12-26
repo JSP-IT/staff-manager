@@ -1,7 +1,7 @@
 import type { MessageKey } from './en.ts';
 
 export const fi: Record<MessageKey, string> = {
-  'app.name': 'JSP-StaffManager',
+  'app.name': 'Henkilöstö',
   'app.tagline': 'Henkilöt, tiimit ja työsuhteet yhdessä paikassa. Tiedot näkevät vain ne, jotka niitä tarvitsevat.',
   'app.skip': 'Siirry sisältöön',
   'app.isolated': 'Eristetty',
@@ -19,8 +19,7 @@ export const fi: Record<MessageKey, string> = {
   'nav.signOutFailed': 'Uloskirjautuminen ei onnistunut, ja olet edelleen kirjautuneena. Yritä uudelleen.',
   'nav.openMenu': 'Avaa valikko',
   'nav.closeMenu': 'Sulje valikko',
-  'nav.suite': 'JSP-IT Business Suite',
-  'nav.suiteShort': 'Suite',
+  'nav.suite': 'Business Suite',
   'suiteBar.notifications': 'Ilmoitukset',
   'suiteBar.info': 'Tiedote',
   'suiteBar.warning': 'Varoitus',
@@ -112,7 +111,7 @@ export const fi: Record<MessageKey, string> = {
   'auth.ssoText': 'Kirjaudu organisaatiosi tunnuksella.',
   'auth.orPassword': 'Tai käytä salasanaa.',
 
-  'setup.title': 'Ota JSP-StaffManager käyttöön',
+  'setup.title': 'Ota Henkilöstö käyttöön',
   'setup.text': 'Luo ensimmäinen ylläpitäjä. Henkilöt voit lisätä tämän jälkeen.',
   'setup.textAgain': 'Yksikään ylläpitäjä ei pääse kirjautumaan, koska kaikki ovat käyttäneet kertakirjautumista ja se on nyt pois päältä. Aseta salasana tässä. Jos sinulla on tili, käytä sen sähköpostiosoitetta.',
   'setup.code': 'Koodi',
@@ -368,7 +367,7 @@ export const fi: Record<MessageKey, string> = {
   'settings.passwordChanged': 'Salasana on vaihdettu. Muut istuntosi on päätetty.',
   'settings.signIn': 'Kirjautuminen',
   'settings.ssoNote': 'Kirjaudut kertakirjautumisella. Vaihda salasanasi siellä.',
-  'settings.isolated': 'Eristetty tila: sovellus ei ota yhteyksiä ulospäin. Kertakirjautuminen ja JSP-IT Business Suiten ominaisuudet ovat pois päältä.',
+  'settings.isolated': 'Eristetty tila: sovellus ei ota yhteyksiä ulospäin. Kertakirjautuminen ja Business Suiten ominaisuudet ovat pois päältä.',
   'settings.organization': 'Organisaatio',
   'settings.organizationName': 'Organisaation nimi',
 };
