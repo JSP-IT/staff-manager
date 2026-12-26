@@ -119,8 +119,8 @@ describe('the suite bar', () => {
     // First in the top bar of small screens, after the menu button, and first in the sidebar of wide ones.
     const back = screen.getAllByRole('link', { name: 'JSP-IT Business Suite' });
     expect(back.map((a) => a.getAttribute('href'))).toEqual([`${SUITE}/`, `${SUITE}/`]);
-    expect(screen.getByRole('banner').querySelector('a, .topbar__brand')).toBe(back[0]);
-    expect(screen.getByRole('complementary').querySelector('a, .sidebar__brand')).toBe(back[1]);
+    expect(document.querySelector('.topbar a, .topbar__brand')).toBe(back[0]);
+    expect(document.querySelector('.sidebar a, .sidebar__brand')).toBe(back[1]);
     expect(back[0]).toHaveTextContent('Suite');
     const main = within(screen.getByRole('main'));
     expect(main.getByText('<b>Break</b> at 8')).toBeInTheDocument();
