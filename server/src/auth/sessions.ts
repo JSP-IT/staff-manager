@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
 import type { Queryable } from '../db/database.ts';
 import type { Viewer } from '../policy.ts';
-import type { ProviderTokens } from './oidc.ts';
+import type { EndedSession, ProviderTokens } from './oidc.ts';
 
 export const SESSION_COOKIE = 'sm_session';
 
@@ -48,16 +48,27 @@ function open(token: string, sealed: string): ProviderSession | null {
   }
 }
 
-/** Creates a session and returns the raw token. Only its SHA-256 hash is stored. */
-export async function createSession(db: Queryable, userId: number, policy: SessionPolicy, now: Date, provider?: ProviderSession): Promise<string> {
+/**
+ * Creates a session and returns the raw token. Only its SHA-256 hash is stored. `sid` is the id of the provider's
+ * session, not encrypted, because the provider names it when the person signs out there.
+ */
+export async function createSession(
+  db: Queryable,
+  userId: number,
+  policy: SessionPolicy,
+  now: Date,
+  provider?: ProviderSession,
+  sid = '',
+): Promise<string> {
   const token = randomBytes(32).toString('base64url');
   const expires = new Date(now.getTime() + policy.maxHours * 3_600_000);
-  await db.query('INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at, provider) VALUES ($1, $2, $3, $3, $4, $5)', [
+  await db.query('INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at, provider, sid) VALUES ($1, $2, $3, $3, $4, $5, $6)', [
     hashToken(token),
     userId,
     now,
     expires,
     provider ? seal(token, provider) : null,
+    sid || null,
   ]);
   // Expired sessions go away in passing.
   await db.query('DELETE FROM sessions WHERE expires_at < $1', [now]);
@@ -109,4 +120,12 @@ export async function deleteSession(db: Queryable, token: string): Promise<void>
 /** Ends a person's sessions, except the one of `exceptToken`. */
 export async function deleteUserSessions(db: Queryable, userId: number, exceptToken?: string | null): Promise<void> {
   await db.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [userId, exceptToken ? hashToken(exceptToken) : '']);
+}
+
+/** Ends the sessions that came from single sign-on and have ended at the provider. Returns how many there were. */
+export async function deleteProviderSessions(db: Queryable, ended: EndedSession): Promise<number> {
+  const { rowCount } = ended.sid
+    ? await db.query('DELETE FROM sessions WHERE sid = $1', [ended.sid])
+    : await db.query('DELETE FROM sessions WHERE provider IS NOT NULL AND user_id IN (SELECT id FROM users WHERE oidc_subject = $1)', [ended.subject]);
+  return rowCount ?? 0;
 }

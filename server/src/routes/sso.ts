@@ -1,13 +1,19 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { linkIdentity } from '../auth/link.ts';
-import { OidcUnavailableError, safeNext, type OidcClient } from '../auth/oidc.ts';
-import { createSession } from '../auth/sessions.ts';
+import { OidcUnavailableError, safeNext, type EndedSession, type OidcClient } from '../auth/oidc.ts';
+import { createSession, deleteProviderSessions } from '../auth/sessions.ts';
 import { pickLang, SSO_ERROR_CSS, ssoErrorPage, type SsoError } from '../auth/sso-messages.ts';
 import { parseCookies, sessionCookie, signInCookie, type AppContext } from '../http.ts';
 
 /** Ties a sign-in to the browser that began it. */
 export const OIDC_COOKIE = 'sm_oidc';
+
+/**
+ * Sign-outs that the provider tells about. They all come from the provider's one address, also when an administrator
+ * ends everyone's sessions at once, and a refused one would leave a session open.
+ */
+const LOGOUTS_PER_MINUTE = 6000;
 
 const sameText = (a: string, b: string) => {
   const [x, y] = [Buffer.from(a), Buffer.from(b)];
@@ -17,6 +23,37 @@ const sameText = (a: string, b: string) => {
 /** Signing in through the provider. Without single sign-on these addresses do not exist. */
 export function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): void {
   const { config, oidc, pendingLogins } = ctx;
+
+  /**
+   * OpenID Connect Back-Channel Logout: the provider tells that a person has signed out somewhere else, such as on the
+   * dashboard of JSP-IT Business Suite. The signed token is the authorization, so this reads no cookie and needs no
+   * CSRF header.
+   */
+  app.register(async (scope) => {
+    // The body is a form. The parser is for this route only, so that no other route begins to accept forms.
+    scope.removeAllContentTypeParsers();
+    scope.addContentTypeParser('*', { parseAs: 'string' }, (_req, body, done) => done(null, body));
+    scope.addHook('onRequest', async (_req, reply) => void reply.header('Cache-Control', 'no-store'));
+    scope.post('/auth/oidc/backchannel-logout', { bodyLimit: 64 * 1024, config: { rateLimit: { max: LOGOUTS_PER_MINUTE, timeWindow: 60_000 } } }, async (req, reply) => {
+      if (!oidc) return reply.status(404).send({ error: 'not_found', message: 'Not found' });
+      const token = new URLSearchParams(typeof req.body === 'string' ? req.body : '').get('logout_token') ?? '';
+      let ended: EndedSession;
+      try {
+        ended = await oidc.verifyLogoutToken(token);
+      } catch (err) {
+        if (err instanceof OidcUnavailableError) {
+          req.log.warn({ err }, 'single sign-on provider not reachable');
+          return reply.status(503).send({ error: 'unavailable' });
+        }
+        // Only the code: the error itself has the content of the token.
+        req.log.info({ reason: (err as { code?: string }).code ?? 'not_a_logout_token' }, 'sign-out from the provider refused');
+        return reply.status(400).send({ error: 'invalid_request' });
+      }
+      req.log.info({ sessions: await deleteProviderSessions(ctx.db, ended) }, 'signed out at the provider');
+      return reply.status(200).send();
+    });
+  });
+
   if (!oidc) {
     app.get('/auth/*', async (_req, reply) => reply.status(404).send({ error: 'not_found', message: 'Not found' }));
     return;
@@ -69,11 +106,9 @@ export function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): void {
       return errorPage(req, reply, 403, link.reason);
     }
     const policy = { idleMinutes: config.sessionIdleMinutes, maxHours: config.sessionMaxHours };
-    const token = await createSession(ctx.db, link.user.userId, policy, ctx.now(), {
-      idToken: result.idToken,
-      // Kept only when they are needed.
-      tokens: ctx.suiteBar && result.tokens.accessToken ? result.tokens : null,
-    });
+    // The tokens are kept only when they are needed.
+    const provider = { idToken: result.idToken, tokens: ctx.suiteBar && result.tokens.accessToken ? result.tokens : null };
+    const token = await createSession(ctx.db, link.user.userId, policy, ctx.now(), provider, result.sid);
     return reply
       .header('Set-Cookie', [cookie('', 0), sessionCookie(token, config, config.sessionMaxHours * 3600)])
       .header('Cache-Control', 'no-store')

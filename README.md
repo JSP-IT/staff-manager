@@ -299,7 +299,9 @@ Passwords keep working next to it unless they are turned off.
 
 At the provider, make a confidential client with the redirect address `<PUBLIC_URL>/auth/oidc/callback` and the
 sign-out address `<PUBLIC_URL>/`. Give it the client roles `employee`, `supervisor` and `admin`. The ID token must have
-them in `resource_access.staff-manager.roles`.
+them in `resource_access.staff-manager.roles`. The back-channel logout address is
+`<address of the application>/auth/oidc/backchannel-logout`, with the session id (`sid`) in the token. The provider calls
+it, so it must be an address that the provider reaches.
 
 Keycloak puts the client roles only in the access token by default, and then nobody gets in. Add a mapper to the
 client's dedicated scope: type *User Client Role*, token claim name `resource_access.${client_id}.roles`, multivalued,
@@ -309,6 +311,9 @@ and *Add to ID token* on.
 - The role is updated at every sign-in, and the audit log records a change.
 - An existing account is linked by its email address, only if the provider has verified the address. Others get a new
   account, which an administrator links to the person in the directory.
+- Signing out ends the session at the provider too. When someone signs out elsewhere, such as on the suite's dashboard, or
+  an administrator ends their session at the provider, the provider tells the application, and the session here ends at
+  once. Sessions with a password, and those in other browsers, stay.
 - A closed account stays closed. Archiving a person therefore also stops their single sign-on here.
 
 ## Privacy

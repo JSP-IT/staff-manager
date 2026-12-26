@@ -26,6 +26,21 @@ They exist only when [single sign-on](../README.md#single-sign-on) is on and ans
 **The type of an absence, its note and the reason of a decision are only in the export.** The dashboard and the calendars
 that it feeds tell just who is away and when.
 
+## Sign-out from the provider
+
+`POST /auth/oidc/backchannel-logout` is for the single sign-on provider: OpenID Connect Back-Channel Logout 1.0, a form
+with `logout_token`. The application ends its sessions of the token's `sid`, or without it all the sessions of its `sub`
+that came from single sign-on.
+
+| Status | Body | When |
+| --- | --- | --- |
+| 200 | empty | The token is valid, also when there was no such session. |
+| 400 | `{"error": "invalid_request"}` | The token is missing or not valid. |
+| 404 | | Single sign-on is off, also in isolated mode. |
+| 503 | `{"error": "unavailable"}` | The keys of the provider cannot be read. |
+
+At most 6,000 requests a minute from one address, because every sign-out comes from the provider's address.
+
 ## Errors
 
 An error is `{"error": "...", "message": "..."}`:

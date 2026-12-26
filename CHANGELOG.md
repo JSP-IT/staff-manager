@@ -11,6 +11,9 @@ All notable changes to this project are documented in this file. The format is b
 - The dashboard's Today shows an absence request that waits for your decision until someone decides on it, not only on the
   day it came. Your own requests that wait are there too.
 - Today can show only your own matters.
+- Signing out of JSP-IT Business Suite, or of any of its apps, now signs you out here too. Before, this application stayed
+  signed in, also for the next person at a shared computer. Those who run single sign-on without the suite set the
+  back-channel logout address at their provider. It works for sign-ins made after the update.
 
 ### Changed
 
