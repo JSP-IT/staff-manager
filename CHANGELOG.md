@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-26
+
 ### Changed
 
 - The example data that JSP-IT Business Suite adds is now that of the example company the suite's apps share: its
@@ -34,5 +36,6 @@ First release.
 - Isolated mode without any outbound connections.
 - Finnish and English, light and dark theme, a Docker image, Compose with PostgreSQL, and sample data.
 
-[Unreleased]: https://github.com/JSP-IT/staff-manager/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/JSP-IT/staff-manager/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/JSP-IT/staff-manager/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/JSP-IT/staff-manager/releases/tag/v0.1.0
