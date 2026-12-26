@@ -28,6 +28,7 @@ All notable changes to this project are documented in this file. The format is b
 
 - On the narrowest phones the calendar's arrow to the next month was outside the screen, and the page of a person
   scrolled sideways.
+- A grey smudge in the top left corner is gone: it was the shadow of the hidden link that skips to the content.
 
 ## [0.1.1] - 2026-12-26
 
