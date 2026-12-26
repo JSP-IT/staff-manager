@@ -43,7 +43,7 @@ describe('moving to another installation', () => {
     const { w, worker, gone, asSuite } = await organisation();
     // Example data stays behind, also as the team of a real person.
     expect((await asSuite('POST', '/demo')).status).toBe(200);
-    await w.db.query('UPDATE employees SET team_id = (SELECT id FROM teams WHERE demo) WHERE id = $1', [worker.id]);
+    await w.db.query('UPDATE employees SET team_id = (SELECT min(id) FROM teams WHERE demo) WHERE id = $1', [worker.id]);
     const first = await asSuite('GET', '/export');
     const document: SuiteDocument = first.body;
     expect(first.status).toBe(200);
