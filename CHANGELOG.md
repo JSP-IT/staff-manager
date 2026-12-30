@@ -6,6 +6,12 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- Another app of Business Suite can let you choose people from the directory, once there is one that does: the coming
+  Project Management for the members of a project. It gets their name, team and work email and nothing else, and only of
+  people you see in the directory yourself.
+
 ### Security
 
 - The library that matches file names is updated to a version without a known fault, with which a hostile pattern could

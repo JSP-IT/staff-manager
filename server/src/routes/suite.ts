@@ -2,6 +2,7 @@
 // of the single sign-on provider and answer 404 without single sign-on. docs/api.md describes them.
 import type { FastifyInstance } from 'fastify';
 import { audit } from '../audit.ts';
+import { APP_NAMES } from '../auth/sso-messages.ts';
 import { APP_ID } from '../config.ts';
 import { todayIn } from '../dates.ts';
 import type { Queryable } from '../db/database.ts';
@@ -11,12 +12,13 @@ import { EmployeeService } from '../services/employees.ts';
 import { addDemo, demoState, lockDemo, removeDemo } from '../suite/demo.ts';
 import { SuiteItems } from '../suite/items.ts';
 import { exportDocument, IMPORT_BODY_LIMIT, importBody, importDocument, ImportRefused, importStatus } from '../suite/transfer.ts';
-import { agendaQuery, demoQuery, feedQuery, idParams, notificationsQuery } from '../validation.ts';
+import { agendaQuery, demoQuery, feedQuery, idParams, notificationsQuery, peopleQuery } from '../validation.ts';
 
 const NOTIFICATION_DAYS = 30;
 
 export function registerSuiteRoutes(app: FastifyInstance, ctx: AppContext): void {
-  const items = new SuiteItems(ctx, new AbsenceService(ctx, new EmployeeService(ctx)));
+  const employees = new EmployeeService(ctx);
+  const items = new SuiteItems(ctx, new AbsenceService(ctx, employees));
   const answer = (content: object) => ({ contract: 1, app: APP_ID, ...content });
   const zone = ctx.config.timeZone;
 
@@ -45,6 +47,14 @@ export function registerSuiteRoutes(app: FastifyInstance, ctx: AppContext): void
       await audit(tx, ctx.now(), { ...entry, entity: 'settings' });
       return answer({ demo: await demoState(tx) });
     });
+
+  // For another app that lets the person choose colleagues. Only the name, the team and the work email leave this app.
+  app.get('/api/suite/people', access('suite'), async (req) => {
+    const { q, ids, limit = ids ? 50 : 20 } = peopleQuery.parse(req.query);
+    const viewer = currentUser(req);
+    const people = ids ? await employees.listByIds(viewer, ids) : await employees.list(viewer, { q, scope: 'all' });
+    return answer({ name: APP_NAMES[viewer.locale], items: people.slice(0, limit).map((p) => items.person(p)) });
+  });
 
   app.get('/api/suite/demo', access('suite'), async () => answer({ demo: await demoState(ctx.db) }));
 

@@ -80,6 +80,15 @@ export class EmployeeService {
       .map(({ e, relation }) => visibleEmployee(e, relation));
   }
 
+  /** The people with these ids, also archived ones, that the viewer sees in the directory. */
+  async listByIds(viewer: Viewer, ids: number[]): Promise<VisibleEmployee[]> {
+    const { rows } = await this.ctx.db.query<EmployeeRecord>(`${SELECT} WHERE e.id = ANY($1::bigint[]) ORDER BY lower(e.name), e.id`, [ids]);
+    return rows
+      .map((e) => ({ e, relation: relationTo(viewer, e) }))
+      .filter(({ e, relation }) => canSee(relation, e))
+      .map(({ e, relation }) => visibleEmployee(e, relation));
+  }
+
   async get(viewer: Viewer, id: number): Promise<EmployeeDetails> {
     const employee = await this.load(this.ctx.db, viewer, id);
     const relation = relationTo(viewer, employee);

@@ -12,6 +12,7 @@ const ROUTES: [method: string, path: string, needed: 'any' | 'admin'][] = [
   ['GET', '/feed', 'any'],
   ['GET', '/agenda?from=2026-12-28&to=2026-12-28', 'any'],
   ['GET', '/notifications', 'any'],
+  ['GET', '/people?q=a', 'any'],
   ['GET', '/demo', 'any'],
   ['POST', '/demo', 'admin'],
   ['DELETE', '/demo', 'admin'],
@@ -67,6 +68,48 @@ describe('access to the interfaces', () => {
   it('tells when the provider cannot be reached', async () => {
     const lost = await world({ env: { OIDC_ISSUER: 'http://127.0.0.1:9', OIDC_CLIENT_SECRET: 'x', PUBLIC_URL } });
     expect((await lost.anonymous('GET', '/api/suite/summary', undefined, { authorization: 'Bearer abc' })).status).toBe(503);
+  });
+});
+
+describe('people for other apps', () => {
+  let w: World;
+  let aino: Person, gone: Person;
+  let employee: Suite, admin: Suite;
+  beforeAll(async () => {
+    w = await ssoWorld(provider.get());
+    aino = await w.person('Aino', 'employee');
+    gone = await w.person('Gone', 'employee');
+    const team = await w.db.query<{ id: number }>("INSERT INTO teams (name, created_at) VALUES ('Facilities', now()) RETURNING id");
+    await w.db.query("UPDATE employees SET team_id = $2, work_phone = '+358 40 123 4567', job_title = 'Painter' WHERE id = $1", [aino.id, team.rows[0]!.id]);
+    await w.db.query('UPDATE employees SET archived_at = now() WHERE id = $1', [gone.id]);
+    employee = await suite(w, provider.get(), claims('reader', 'employee'), 'fi');
+    admin = await suite(w, provider.get(), claims('keeper', 'admin'));
+  });
+
+  it('gives the name, the team and the work email, and nothing else', async () => {
+    const res = await employee('GET', '/people?q=aIn');
+    expect(res.status).toBe(200);
+    const { rows } = await w.db.query<{ email: string }>('SELECT work_email AS email FROM employees WHERE id = $1', [aino.id]);
+    const item = { id: `employee:${aino.id}`, name: 'Aino', email: rows[0]!.email, team: 'Facilities', url: `${PUBLIC_URL}/employees/${aino.id}` };
+    expect(res.body).toEqual({ contract: 1, app: 'staff-manager', name: 'Henkilöstö', items: [item] });
+    // The administrator gets no more than the others.
+    expect((await admin('GET', '/people?q=aino')).body.items).toEqual([item]);
+  });
+
+  it('does not find people who have left, and tells administrators who refer to them', async () => {
+    expect((await admin('GET', '/people?q=gone')).body.items).toEqual([]);
+    const ids = `/people?ids=employee:${gone.id},employee:${aino.id},employee:999999,partner:1`;
+    expect((await employee('GET', ids)).body.items.map((p: { name: string }) => p.name)).toEqual(['Aino']);
+    const items = (await admin('GET', ids)).body.items as { name: string; active?: boolean }[];
+    expect(items.map((p) => [p.name, p.active])).toEqual([['Aino', undefined], ['Gone', false]]);
+  });
+
+  it('limits the answer and refuses what it does not understand', async () => {
+    expect((await employee('GET', '/people?limit=1')).body.items).toHaveLength(1);
+    const many = Array.from({ length: 51 }, (_, i) => `employee:${i + 1}`).join(',');
+    for (const query of ['limit=0', 'limit=51', 'limit=x', `q=${'a'.repeat(101)}`, 'ids=', 'ids=a%20b', `ids=${many}`]) {
+      expect((await employee('GET', `/people?${query}`)).status, query).toBe(400);
+    }
   });
 });
 

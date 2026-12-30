@@ -153,6 +153,19 @@ export const agendaQuery = z
   .object({ from: date, to: date, tz, scope: z.unknown().optional() })
   .refine((p) => p.to >= p.from, { path: ['to'], message: 'before_start' })
   .refine((p) => Date.parse(p.to) - Date.parse(p.from) <= 92 * 86_400_000, { path: ['to'], message: 'too_long' });
+const PERSON_ID = /^employee:([1-9]\d{0,8})$/;
+/** Which people another app asks for: a search, or records it already refers to. */
+export const peopleQuery = z.object({
+  q: z.string().max(100).default(''),
+  limit: z.coerce.number().int().min(1).max(50).optional(),
+  // An id that is well formed but not of this app is only not found.
+  ids: z
+    .string()
+    .transform((s) => [...new Set(s.split(','))])
+    .refine((ids) => ids.length <= 50 && ids.every((id) => /^[A-Za-z0-9_.:-]{1,80}$/.test(id)), { message: 'invalid_ids' })
+    .transform((ids) => ids.map((id) => Number(PERSON_ID.exec(id)?.[1] ?? 0)).filter((id) => id > 0))
+    .optional(),
+});
 export const notificationsQuery = z.object({
   since: z.iso
     .datetime({ offset: true })

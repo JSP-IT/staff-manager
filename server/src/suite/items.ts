@@ -4,7 +4,7 @@ import type { SessionUser } from '../auth/sessions.ts';
 import type { Lang } from '../auth/sso-messages.ts';
 import { addDays, rfc3339, startOfDay, todayIn } from '../dates.ts';
 import type { AppContext } from '../http.ts';
-import { decidesAbsences, hasRole, relationTo } from '../policy.ts';
+import { decidesAbsences, hasRole, relationTo, type VisibleEmployee } from '../policy.ts';
 import type { AbsenceService } from '../services/absences.ts';
 
 export const MAX_FEED = 50;
@@ -81,6 +81,15 @@ export interface NotificationItem {
   url: string;
 }
 
+interface PersonItem {
+  id: string;
+  name: string;
+  email: string;
+  team: string;
+  /** Only `false` is given, for a person who has left. */
+  active?: false;
+  url: string;
+}
 interface Period {
   id: number;
   startDate: string;
@@ -288,6 +297,18 @@ export class SuiteItems {
       [from, to],
     );
     return rows.filter((e) => ['admin', 'supervisor'].includes(relationTo(viewer, { id: e.employeeId, supervisorId: e.supervisorId })));
+  }
+
+  /** A person for another app that refers to them. Nothing more than these may be added: see the integration contract. */
+  person(p: VisibleEmployee): PersonItem {
+    return {
+      id: `employee:${p.id}`,
+      name: p.name,
+      email: p.workEmail,
+      team: p.teamName ?? '',
+      ...(p.archived ? { active: false } : {}),
+      url: this.url(`/employees/${p.id}`),
+    };
   }
 
   private url(path: string): string {
