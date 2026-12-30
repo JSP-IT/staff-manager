@@ -59,6 +59,7 @@ const EXPECTED: Record<string, Access> = {
   'GET /api/suite/feed': 'suite',
   'GET /api/suite/agenda': 'suite',
   'GET /api/suite/notifications': 'suite',
+  'GET /api/suite/people': 'suite',
   'GET /api/suite/demo': 'suite',
   'POST /api/suite/demo': 'suiteAdmin',
   'DELETE /api/suite/demo': 'suiteAdmin',
