@@ -21,7 +21,7 @@ export function pickLang(header: string | undefined, fallback: Lang = 'en'): Lan
 export type SsoError = LinkRefusal | 'failed' | 'unavailable';
 
 /** The application's name in each language. */
-const APP_NAMES: Record<Lang, string> = { en: 'Staff Manager', fi: 'Henkilöstö' };
+export const APP_NAMES: Record<Lang, string> = { en: 'Staff Manager', fi: 'Henkilöstö' };
 
 const messages: Record<Lang, Record<SsoError | 'title' | 'back', string>> = {
   en: {

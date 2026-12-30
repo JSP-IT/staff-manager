@@ -182,6 +182,7 @@ others read from it.
 | Business Suite | Example data, export and import, both ways | The organisation's records as one file, for administrators | The same |
 | Business Suite | Bell and messages, to this app | What the dashboard shows in every app | `SUITE_URL` |
 | Business Calendar | Agenda, from this app | Approved absences and ending employments that the person may see | This app's address in `SUITE_AGENDA_URLS` of Business Calendar |
+| Project Management (coming) | People for a project, from this app | Name, team and work email of people in the directory. Nothing about employments or absences. | Single sign-on; not released yet |
 | Meeting Minutes | Agenda, from this app | The same, as topics for a meeting | This app's address in `SUITE_AGENDA_URLS` of Meeting Minutes |
 
 **Example of the dashboard**: a supervisor opens the suite in the morning, sees that a request waits, and decides on it

@@ -18,6 +18,7 @@ They exist only when [single sign-on](../README.md#single-sign-on) is on and ans
 | `GET /api/suite/feed` | any | The day, as the person sees it in the app |
 | `GET /api/suite/agenda` | any | The person's days in a period |
 | `GET /api/suite/notifications` | any | What needs the person's attention |
+| `GET /api/suite/people` | any | People of the directory, for an app that refers to them |
 | `GET /api/suite/demo` | any | Whether there is example data |
 | `POST /api/suite/demo`, `DELETE /api/suite/demo` | admin | Adds or removes example data |
 | `GET /api/suite/export` | admin | Everything the organisation has in the app |
@@ -108,6 +109,19 @@ At most 100 items, the newest first.
 
 A notification disappears when it no longer applies. A new decision on the same absence has the same `id` and a later
 `time`.
+
+## People
+
+`GET /api/suite/people?q=aino&limit=20` finds people by name or job title, as the directory does. `ids=employee:7,employee:9`
+instead gives at most 50 people that the other app already refers to. `limit` is from 1 to 50.
+
+```json
+{ "id": "employee:7", "name": "Aino Example", "email": "aino@example.com", "team": "Facilities", "url": "https://staff.example.com/employees/7" }
+```
+
+- **Nothing else** about a person is given, not even to administrators: no phone, supervisor, employment, balance or absence.
+- `email` is the work email of the directory. It and `team` are empty when they are not known.
+- A person who has left is not found by a search. By `ids` administrators get them with `"active": false`; for the others they do not exist.
 
 ## Example data
 
