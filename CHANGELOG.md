@@ -6,6 +6,11 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Security
+
+- The library that matches file names is updated to a version without a known fault, with which a hostile pattern could
+  keep the server busy (minimatch 11.0.31).
+
 ## [0.2.0] - 2026-12-26
 
 ### Added
