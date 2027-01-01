@@ -5,7 +5,7 @@ import type { Lang } from '../auth/sso-messages.ts';
 import { addDays, rfc3339, startOfDay, todayIn } from '../dates.ts';
 import type { AppContext } from '../http.ts';
 import { decidesAbsences, hasRole, relationTo, type VisibleEmployee } from '../policy.ts';
-import type { AbsenceService } from '../services/absences.ts';
+import type { AbsenceService, PersonAway } from '../services/absences.ts';
 
 export const MAX_FEED = 50;
 export const MAX_AGENDA = 500;
@@ -133,6 +133,13 @@ export class SuiteItems {
    */
   async agenda(viewer: SessionUser, from: string, to: string, timeZone: string, all: boolean): Promise<FeedItem[]> {
     return this.nearest(await this.days(viewer, from, to, timeZone, all), MAX_AGENDA);
+  }
+
+  /** The days away of one person, linked to the page where the viewer sees them. */
+  daysAway({ employeeId, relation, days }: PersonAway) {
+    // A colleague's page does not show absences: the calendar does.
+    const url = this.url(relation === 'self' || relation === 'colleague' ? '/absences' : `/employees/${employeeId}`);
+    return days.map(({ id, startDate, endDate }) => ({ id: `absence:${id}`, from: startDate, to: endDate, url }));
   }
 
   /** Everything on a day, and the decisions that others made on it on the person's own absences. */

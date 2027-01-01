@@ -6,6 +6,11 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- Another app of Business Suite can show which days a person is away, such as Timesheet on the person's week. It gets only the
+  days of approved absences, of the people whom you see in the calendar here. The type, the note and the reason stay here.
+
 ## [0.3.0] - 2027-01-01
 
 ### Added

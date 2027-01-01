@@ -153,6 +153,11 @@ export const agendaQuery = z
   .object({ from: date, to: date, tz, scope: z.unknown().optional() })
   .refine((p) => p.to >= p.from, { path: ['to'], message: 'before_start' })
   .refine((p) => Date.parse(p.to) - Date.parse(p.from) <= 92 * 86_400_000, { path: ['to'], message: 'too_long' });
+/** The days away of one person for another app: of the one who asks, or of the one with the address. */
+export const absencesQuery = z
+  .object({ from: date, to: date, email: z.string().trim().toLowerCase().min(3).max(254).optional() })
+  .refine((p) => p.to >= p.from, { path: ['to'], message: 'before_start' })
+  .refine((p) => Date.parse(p.to) - Date.parse(p.from) < 366 * 86_400_000, { path: ['to'], message: 'too_long' });
 const PERSON_ID = /^employee:([1-9]\d{0,8})$/;
 /** Which people another app asks for: a search, or records it already refers to. */
 export const peopleQuery = z.object({

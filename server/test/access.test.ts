@@ -57,6 +57,7 @@ const EXPECTED: Record<string, Access> = {
   'POST /api/suite-bar/messages/:id/dismiss': 'employee',
   'GET /api/suite/summary': 'suite',
   'GET /api/suite/feed': 'suite',
+  'GET /api/suite/absences': 'suite',
   'GET /api/suite/agenda': 'suite',
   'GET /api/suite/notifications': 'suite',
   'GET /api/suite/people': 'suite',

@@ -3,7 +3,7 @@ import { addDays, countWeekdays, monthDays } from '../dates.ts';
 import { violatedConstraint, type Queryable } from '../db/database.ts';
 import { conflict, forbidden, HttpError, notFound } from '../errors.ts';
 import type { AppContext } from '../http.ts';
-import { absenceActions, absencesVisibleFrom, decidesAbsences, relationTo, seesDaysAway, type AbsenceRecord, type AbsenceStatus, type Viewer } from '../policy.ts';
+import { absenceActions, absencesVisibleFrom, decidesAbsences, relationTo, seesDaysAway, type AbsenceRecord, type AbsenceStatus, type Relation, type Viewer } from '../policy.ts';
 import type { NewAbsence } from '../validation.ts';
 import { returnBalance, useBalance } from './balances.ts';
 import type { EmployeeService } from './employees.ts';
@@ -35,6 +35,13 @@ export interface DaysAway {
   employeeId: number;
   name: string;
   supervisorId: number | null;
+}
+
+/** The days away of one person, and what the person is to the viewer. */
+export interface PersonAway {
+  employeeId: number;
+  relation: Relation;
+  days: { id: number; startDate: string; endDate: string }[];
 }
 
 export class AbsenceService {
@@ -199,6 +206,31 @@ export class AbsenceService {
       [from, to, viewer.employeeId],
     );
     return rows.filter((a) => seesDaysAway(viewer, { id: a.employeeId, supervisorId: a.supervisorId }, a.sameTeam));
+  }
+
+  /**
+   * The approved days away of one person in a period, for another app: of the viewer, or of the person with the email
+   * address. Null when there is no such person or the calendar does not show the person to the viewer, without telling
+   * which. The days are cut to the period.
+   */
+  async awayOf(viewer: Viewer, email: string | undefined, from: string, to: string): Promise<PersonAway | null> {
+    const { rows } = await this.ctx.db.query<{ id: number; supervisorId: number | null; sameTeam: boolean; account: boolean }>(
+      `SELECT e.id, e.supervisor_id AS "supervisorId", COALESCE(u.email = $1, false) AS account,
+              COALESCE(e.team_id = (SELECT team_id FROM employees WHERE id = $2), false) AS "sameTeam"
+         FROM employees e LEFT JOIN users u ON u.id = e.user_id
+        WHERE e.archived_at IS NULL AND CASE WHEN $1::text IS NULL THEN e.id = $2 ELSE u.email = $1 OR lower(e.work_email) = $1 END`,
+      [email ?? null, viewer.employeeId],
+    );
+    // The address of an account belongs to one person. The work email is typed by hand, so two people can have the same.
+    const person = rows.find((p) => p.account) ?? (rows.length === 1 ? rows[0] : undefined);
+    if (!person || !seesDaysAway(viewer, person, person.sameTeam)) return null;
+    const days = await this.ctx.db.query<{ id: number; startDate: string; endDate: string }>(
+      `SELECT id, CASE WHEN start_date < $2 THEN $2::date ELSE start_date END AS "startDate", CASE WHEN end_date > $3 THEN $3::date ELSE end_date END AS "endDate"
+         FROM absences WHERE employee_id = $1 AND status = 'approved' AND start_date <= $3 AND end_date >= $2
+        ORDER BY start_date, id`,
+      [person.id, from, to],
+    );
+    return { employeeId: person.id, relation: relationTo(viewer, person), days: days.rows };
   }
 
   private async write<T>(fn: (tx: Queryable) => Promise<T>): Promise<T> {

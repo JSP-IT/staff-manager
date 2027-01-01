@@ -12,13 +12,14 @@ import { EmployeeService } from '../services/employees.ts';
 import { addDemo, demoState, lockDemo, removeDemo } from '../suite/demo.ts';
 import { SuiteItems } from '../suite/items.ts';
 import { exportDocument, IMPORT_BODY_LIMIT, importBody, importDocument, ImportRefused, importStatus } from '../suite/transfer.ts';
-import { agendaQuery, demoQuery, feedQuery, idParams, notificationsQuery, peopleQuery } from '../validation.ts';
+import { absencesQuery, agendaQuery, demoQuery, feedQuery, idParams, notificationsQuery, peopleQuery } from '../validation.ts';
 
 const NOTIFICATION_DAYS = 30;
 
 export function registerSuiteRoutes(app: FastifyInstance, ctx: AppContext): void {
   const employees = new EmployeeService(ctx);
-  const items = new SuiteItems(ctx, new AbsenceService(ctx, employees));
+  const absences = new AbsenceService(ctx, employees);
+  const items = new SuiteItems(ctx, absences);
   const answer = (content: object) => ({ contract: 1, app: APP_ID, ...content });
   const zone = ctx.config.timeZone;
 
@@ -54,6 +55,14 @@ export function registerSuiteRoutes(app: FastifyInstance, ctx: AppContext): void
     const viewer = currentUser(req);
     const people = ids ? await employees.listByIds(viewer, ids) : await employees.list(viewer, { q, scope: 'all' });
     return answer({ name: APP_NAMES[viewer.locale], items: people.slice(0, limit).map((p) => items.person(p)) });
+  });
+
+  // For another app that shows a person's week. Only the days leave this app: never the type, the note or a request.
+  app.get('/api/suite/absences', access('suite'), async (req) => {
+    const { from, to, email } = absencesQuery.parse(req.query);
+    const viewer = currentUser(req);
+    const away = await absences.awayOf(viewer, email, from, to);
+    return answer({ name: APP_NAMES[viewer.locale], from, to, person: away && `employee:${away.employeeId}`, items: away ? items.daysAway(away) : [] });
   });
 
   app.get('/api/suite/demo', access('suite'), async () => answer({ demo: await demoState(ctx.db) }));
