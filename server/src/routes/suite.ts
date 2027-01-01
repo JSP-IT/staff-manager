@@ -12,9 +12,10 @@ import { EmployeeService } from '../services/employees.ts';
 import { addDemo, demoState, lockDemo, removeDemo } from '../suite/demo.ts';
 import { SuiteItems } from '../suite/items.ts';
 import { exportDocument, IMPORT_BODY_LIMIT, importBody, importDocument, ImportRefused, importStatus } from '../suite/transfer.ts';
-import { absencesQuery, agendaQuery, demoQuery, feedQuery, idParams, notificationsQuery, peopleQuery } from '../validation.ts';
+import { absencesQuery, agendaQuery, demoQuery, feedQuery, idParams, newcomersQuery, notificationsQuery, peopleQuery } from '../validation.ts';
 
 const NOTIFICATION_DAYS = 30;
+const MAX_NEWCOMERS = 200;
 
 export function registerSuiteRoutes(app: FastifyInstance, ctx: AppContext): void {
   const employees = new EmployeeService(ctx);
@@ -55,6 +56,15 @@ export function registerSuiteRoutes(app: FastifyInstance, ctx: AppContext): void
     const viewer = currentUser(req);
     const people = ids ? await employees.listByIds(viewer, ids) : await employees.list(viewer, { q, scope: 'all' });
     return answer({ name: APP_NAMES[viewer.locale], items: people.slice(0, limit).map((p) => items.person(p)) });
+  });
+
+  // For another app that prepares the start of new people. Only supervisors and administrators, as in the app itself.
+  app.get('/api/suite/newcomers', access('suite'), async (req) => {
+    const { from, to } = newcomersQuery.parse(req.query);
+    const viewer = currentUser(req);
+    const people = await employees.newcomers(viewer, from, to, MAX_NEWCOMERS + 1);
+    const more = people.length > MAX_NEWCOMERS;
+    return answer({ name: APP_NAMES[viewer.locale], from, to, more, items: people.slice(0, MAX_NEWCOMERS).map((p) => items.newcomer(p)) });
   });
 
   // For another app that shows a person's week. Only the days leave this app: never the type, the note or a request.

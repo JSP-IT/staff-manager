@@ -10,6 +10,8 @@ All notable changes to this project are documented in this file. The format is b
 
 - Another app of Business Suite can show which days a person is away, such as Timesheet on the person's week. It gets only the
   days of approved absences, of the people whom you see in the calendar here. The type, the note and the reason stay here.
+- Another app of Business Suite can offer the new people to their supervisor and to administrators, such as Employee Onboarding
+  for an onboarding plan. It gets the name, job title, team, work email, supervisor and first day, and nothing else.
 
 ## [0.3.0] - 2027-01-01
 

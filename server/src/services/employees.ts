@@ -8,6 +8,7 @@ import {
   canSee,
   EMPLOYEE_FIELDS,
   editableFields,
+  hasRole,
   relationTo,
   visibleEmployee,
   visibleEmployments,
@@ -50,6 +51,19 @@ export interface EmployeeDetails extends VisibleEmployee {
   employments: EmploymentRecord[] | null;
 }
 
+/** A person whose first employment begins, with what is needed to prepare the start and nothing else. */
+export interface Newcomer {
+  id: number;
+  name: string;
+  jobTitle: string;
+  workEmail: string;
+  teamName: string | null;
+  startDate: string;
+  supervisorId: number | null;
+  supervisorName: string | null;
+  supervisorEmail: string | null;
+}
+
 export class EmployeeService {
   private readonly ctx: AppContext;
 
@@ -87,6 +101,27 @@ export class EmployeeService {
       .map((e) => ({ e, relation: relationTo(viewer, e) }))
       .filter(({ e, relation }) => canSee(relation, e))
       .map(({ e, relation }) => visibleEmployee(e, relation));
+  }
+
+  /**
+   * The people whose first employment begins in a period, for another app that prepares their start: the viewer's own
+   * reports, and everyone for an administrator. Not those who have left again.
+   */
+  async newcomers(viewer: Viewer, from: string, to: string, limit: number): Promise<Newcomer[]> {
+    if (!hasRole(viewer.role, 'supervisor')) throw forbidden();
+    const { rows } = await this.ctx.db.query<Newcomer>(
+      `SELECT e.id, e.name, e.job_title AS "jobTitle", e.work_email AS "workEmail", t.name AS "teamName", m.start_date AS "startDate",
+              e.supervisor_id AS "supervisorId", s.name AS "supervisorName", s.work_email AS "supervisorEmail"
+         FROM employees e
+         JOIN employments m ON m.employee_id = e.id
+         LEFT JOIN teams t ON t.id = e.team_id
+         LEFT JOIN employees s ON s.id = e.supervisor_id AND s.archived_at IS NULL
+        WHERE e.archived_at IS NULL AND m.start_date BETWEEN $1 AND $2 AND (m.end_date IS NULL OR m.end_date >= $3)
+          AND NOT EXISTS (SELECT 1 FROM employments earlier WHERE earlier.employee_id = e.id AND earlier.start_date < m.start_date)
+        ORDER BY m.start_date, lower(e.name), e.id`,
+      [from, to, this.ctx.today()],
+    );
+    return rows.filter((e) => ['admin', 'supervisor'].includes(relationTo(viewer, e))).slice(0, limit);
   }
 
   async get(viewer: Viewer, id: number): Promise<EmployeeDetails> {
