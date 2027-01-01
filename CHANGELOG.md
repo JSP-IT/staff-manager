@@ -6,9 +6,11 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-01
+
 ### Added
 
-- Another app of Business Suite can let you choose people from the directory, once there is one that does: the coming
+- Another app of Business Suite can let you choose people from the directory, such as
   Project Management for the members of a project. It gets their name, team and work email and nothing else, and only of
   people you see in the directory yourself.
 
@@ -79,7 +81,8 @@ First release.
 - Isolated mode without any outbound connections.
 - Finnish and English, light and dark theme, a Docker image, Compose with PostgreSQL, and sample data.
 
-[Unreleased]: https://github.com/JSP-IT/staff-manager/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/JSP-IT/staff-manager/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/JSP-IT/staff-manager/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/JSP-IT/staff-manager/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/JSP-IT/staff-manager/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/JSP-IT/staff-manager/releases/tag/v0.1.0
