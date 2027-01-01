@@ -6,6 +6,7 @@ import { addDays, rfc3339, startOfDay, todayIn } from '../dates.ts';
 import type { AppContext } from '../http.ts';
 import { decidesAbsences, hasRole, relationTo, type VisibleEmployee } from '../policy.ts';
 import type { AbsenceService, PersonAway } from '../services/absences.ts';
+import type { Newcomer } from '../services/employees.ts';
 
 export const MAX_FEED = 50;
 export const MAX_AGENDA = 500;
@@ -314,6 +315,20 @@ export class SuiteItems {
       email: p.workEmail,
       team: p.teamName ?? '',
       ...(p.archived ? { active: false } : {}),
+      url: this.url(`/employees/${p.id}`),
+    };
+  }
+
+  /** A new person for another app that prepares their start. Nothing more than these may be added either. */
+  newcomer(p: Newcomer) {
+    return {
+      id: `employee:${p.id}`,
+      name: p.name,
+      email: p.workEmail,
+      title: p.jobTitle,
+      team: p.teamName ?? '',
+      start: p.startDate,
+      supervisor: p.supervisorName === null ? null : { name: p.supervisorName, email: p.supervisorEmail ?? '' },
       url: this.url(`/employees/${p.id}`),
     };
   }

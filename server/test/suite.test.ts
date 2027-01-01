@@ -7,13 +7,14 @@ import { claims, PUBLIC_URL, ssoWorld, suite, useProvider } from './sso-helpers.
 const provider = useProvider();
 type Suite = Awaited<ReturnType<typeof suite>>;
 
-const ROUTES: [method: string, path: string, needed: 'any' | 'admin'][] = [
+const ROUTES: [method: string, path: string, needed: 'any' | 'supervisor' | 'admin'][] = [
   ['GET', '/summary', 'any'],
   ['GET', '/feed', 'any'],
   ['GET', '/agenda?from=2026-12-28&to=2026-12-28', 'any'],
   ['GET', '/notifications', 'any'],
   ['GET', '/people?q=a', 'any'],
   ['GET', '/absences?from=2026-12-28&to=2027-01-03', 'any'],
+  ['GET', '/newcomers?from=2026-12-28&to=2027-06-30', 'supervisor'],
   ['GET', '/demo', 'any'],
   ['POST', '/demo', 'admin'],
   ['DELETE', '/demo', 'admin'],
@@ -55,7 +56,7 @@ describe('access to the interfaces', () => {
   it.each(ROUTES)('%s %s needs a role: %s', async (method, path, needed) => {
     expect(await as.nobody(method, path)).toMatchObject({ status: 403, body: { error: 'forbidden', message: 'Sinulla ei ole pääsyä tähän sovellukseen.' } });
     expect((await as.employee(method, path)).status).toBe(needed === 'any' ? 200 : 403);
-    expect((await as.supervisor(method, path)).status).toBe(needed === 'any' ? 200 : 403);
+    expect((await as.supervisor(method, path)).status).toBe(needed === 'admin' ? 403 : 200);
     expect((await as.admin(method, path)).status).toBe(method === 'POST' && path === '/import' ? 400 : 200);
   });
 
@@ -110,6 +111,83 @@ describe('people for other apps', () => {
     const many = Array.from({ length: 51 }, (_, i) => `employee:${i + 1}`).join(',');
     for (const query of ['limit=0', 'limit=51', 'limit=x', `q=${'a'.repeat(101)}`, 'ids=', 'ids=a%20b', `ids=${many}`]) {
       expect((await employee('GET', `/people?${query}`)).status, query).toBe(400);
+    }
+  });
+});
+
+describe('new people for an app that prepares their start', () => {
+  const PERIOD = '/newcomers?from=2026-12-01&to=2027-06-30';
+  let w: World;
+  let boss: Person;
+  const as = {} as Record<'worker' | 'boss' | 'other' | 'admin', Suite>;
+  const ids = new Map<string, number>();
+  const names = async (who: Suite, path = PERIOD) => ((await who('GET', path)).body.items as { name: string }[]).map((p) => p.name);
+
+  beforeAll(async () => {
+    w = await ssoWorld(provider.get());
+    boss = await w.person('Boss', 'supervisor');
+    const team = (await w.db.query<{ id: number }>("INSERT INTO teams (name, created_at) VALUES ('Facilities', now()) RETURNING id")).rows[0]!.id;
+    const add = async (name: string, employments: [start: string, end: string | null][], supervisor: number | null = boss.id, archived = false) => {
+      const { rows } = await w.db.query<{ id: number }>(
+        `INSERT INTO employees (name, employee_number, job_title, work_email, work_phone, team_id, supervisor_id, archived_at, created_at, updated_at)
+         VALUES ($1, $2, 'Painter', $3, '+358 40 123 4567', $4, $5, CASE WHEN $6 THEN now() END, now(), now()) RETURNING id`,
+        [name, `N-${name}`, `${name.toLowerCase()}@example.com`, team, supervisor, archived],
+      );
+      ids.set(name, rows[0]!.id);
+      for (const [start, end] of employments) {
+        await w.db.query("INSERT INTO employments (employee_id, kind, start_date, end_date, weekly_hours, created_at, updated_at) VALUES ($1, 'trainee', $2, $3, 30, now(), now())", [rows[0]!.id, start, end]);
+      }
+    };
+    await add('Later', [['2027-03-01', null]]);
+    await add('Sooner', [['2027-01-11', '2027-08-31'], ['2027-09-01', null]]);
+    await add('Elsewhere', [['2027-02-01', null]], null);
+    await add('Renewed', [['2026-01-01', '2026-12-31'], ['2027-01-01', null]]);
+    await add('Withdrew', [['2027-02-01', null]], boss.id, true);
+    await add('Left', [['2026-12-01', '2026-12-05']]);
+    await add('Outside', [['2027-07-01', null]]);
+    await add('Unplanned', []);
+    for (const [name, role] of [['worker', 'employee'], ['boss', 'supervisor'], ['other', 'supervisor'], ['admin', 'admin']] as const) {
+      as[name] = name === 'boss' ? await suite(w, provider.get(), { ...claims('boss', role), email: boss.email }) : await suite(w, provider.get(), claims(name, role));
+    }
+  });
+
+  it('are those whose first employment begins in the period, and only what the start needs is told', async () => {
+    const res = await as.boss('GET', PERIOD);
+    expect(res.status).toBe(200);
+    const { rows } = await w.db.query<{ email: string }>('SELECT work_email AS email FROM employees WHERE id = $1', [boss.id]);
+    const item = (name: string, start: string) => ({
+      id: `employee:${ids.get(name)}`,
+      name,
+      email: `${name.toLowerCase()}@example.com`,
+      title: 'Painter',
+      team: 'Facilities',
+      start,
+      supervisor: { name: 'Boss', email: rows[0]!.email },
+      url: `${PUBLIC_URL}/employees/${ids.get(name)}`,
+    });
+    expect(res.body).toEqual({
+      contract: 1, app: 'staff-manager', name: 'Staff Manager', from: '2026-12-01', to: '2027-06-30', more: false,
+      items: [item('Sooner', '2027-01-11'), item('Later', '2027-03-01')],
+    });
+  });
+
+  it('are given to their supervisor and to administrators', async () => {
+    expect(await names(as.other)).toEqual([]);
+    expect(await names(as.admin)).toEqual(['Sooner', 'Elsewhere', 'Later']);
+    expect((await as.admin('GET', PERIOD)).body.items[1].supervisor).toBeNull();
+    expect(await as.worker('GET', PERIOD)).toMatchObject({ status: 403, body: { error: 'forbidden' } });
+  });
+
+  it('are told to be more than fit, and refused for a wrong period', async () => {
+    await w.db.query(
+      `WITH added AS (INSERT INTO employees (name, job_title, work_email, work_phone, created_at, updated_at)
+         SELECT 'Crowd ' || n, '', '', '', now(), now() FROM generate_series(1, 201) n RETURNING id)
+       INSERT INTO employments (employee_id, kind, start_date, created_at, updated_at) SELECT id, 'permanent', '2030-01-01', now(), now() FROM added`,
+    );
+    const { body } = await as.admin('GET', '/newcomers?from=2030-01-01&to=2030-12-31');
+    expect([body.more, body.items.length]).toEqual([true, 200]);
+    for (const query of ['', 'from=2027-01-01', 'from=2027-01-02&to=2027-01-01', 'from=2027-01-01&to=2028-01-02', 'from=x&to=y']) {
+      expect(await as.admin('GET', `/newcomers?${query}`), query).toMatchObject({ status: 400, body: { error: 'validation' } });
     }
   });
 });
@@ -355,7 +433,7 @@ describe('example data', () => {
 
     expect((await en('GET', '/demo')).body).toEqual({ contract: 1, app: 'staff-manager', demo: { present: false, items: 0 } });
     const added = await en('POST', '/demo?tz=Europe/Helsinki');
-    expect(added.body.demo).toMatchObject({ present: true, items: 54 });
+    expect(added.body.demo).toMatchObject({ present: true, items: 56 });
     expect(await teams()).toEqual(['Installations', 'Installations 2', 'Office', 'Sales and customer service', 'Warehouse and café']);
     expect((await fi('POST', '/demo')).body).toEqual(added.body);
     expect(await teams()).toEqual(['Installations', 'Asennus', 'Toimisto', 'Myynti ja asiakaspalvelu', 'Varasto ja kahvila']);
@@ -379,7 +457,7 @@ describe('example data', () => {
     const admin = await suite(w, provider.get(), claims('admin', 'admin'));
     await admin('POST', '/demo');
     const { rows } = await w.db.query<{ supervisor_id: number }>(`SELECT supervisor_id FROM employees WHERE demo AND team_id = (SELECT id FROM teams WHERE name = 'Installations')`);
-    expect(rows.map((e) => e.supervisor_id)).toEqual([boss.id, boss.id, boss.id]);
+    expect(rows.map((e) => e.supervisor_id)).toEqual(Array(4).fill(boss.id));
     expect(closed.id).toBeLessThan(boss.id);
 
     const [request] = (await boss.api('GET', '/api/absences/pending')).body;
@@ -394,6 +472,6 @@ describe('example data', () => {
     const w = await ssoWorld(provider.get());
     await w.db.query('UPDATE absence_types SET active = false');
     const admin = await suite(w, provider.get(), claims('admin', 'admin'));
-    expect((await admin('POST', '/demo')).body.demo).toEqual({ present: true, items: 36 });
+    expect((await admin('POST', '/demo')).body.demo).toEqual({ present: true, items: 38 });
   });
 });

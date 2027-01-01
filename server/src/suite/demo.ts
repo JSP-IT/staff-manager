@@ -50,6 +50,8 @@ const PEOPLE: Person[] = [
   { name: 'Pekka Heinonen', title: { fi: 'Varastotyöntekijä', en: 'Warehouse operative' }, team: 'warehouse', start: { workdays: -130 }, balance: 12 },
   { name: 'Sofia Salo', title: { fi: 'Varastotyöntekijä', en: 'Warehouse operative' }, team: 'warehouse', start: { days: -400 }, balance: 30 },
   { name: 'Antti Laine', title: { fi: 'Varastotyöntekijä', en: 'Warehouse operative' }, team: 'warehouse', start: { workdays: 0 } },
+  // Without an onboarding plan, so that Employee Onboarding has someone to offer.
+  { name: 'Helmi Ojala', title: { fi: 'Asentaja', en: 'Installer' }, team: 'installations', start: { workdays: 12 } },
 ];
 
 const BALANCE_NOTE: Text = { fi: 'Esimerkki', en: 'Example' };

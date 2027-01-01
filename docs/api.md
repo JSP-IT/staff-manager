@@ -19,6 +19,7 @@ They exist only when [single sign-on](../README.md#single-sign-on) is on and ans
 | `GET /api/suite/agenda` | any | The person's days in a period |
 | `GET /api/suite/notifications` | any | What needs the person's attention |
 | `GET /api/suite/people` | any | People of the directory, for an app that refers to them |
+| `GET /api/suite/newcomers` | supervisor | People whose first employment begins in a period, for an app that prepares their start |
 | `GET /api/suite/absences` | any | The days away of one person, for an app that shows the person's week |
 | `GET /api/suite/demo` | any | Whether there is example data |
 | `POST /api/suite/demo`, `DELETE /api/suite/demo` | admin | Adds or removes example data |
@@ -124,6 +125,27 @@ instead gives at most 50 people that the other app already refers to. `limit` is
 - `email` is the work email of the directory. It and `team` are empty when they are not known.
 - A person who has left is not found by a search. By `ids` administrators get them with `"active": false`; for the others they do not exist.
 
+## New people
+
+`GET /api/suite/newcomers?from=2026-12-01&to=2027-06-30` tells whose first employment begins in the period, the nearest first, for an app
+that prepares their start. Both days are included, and the period is at most 366 days.
+
+```json
+{
+  "contract": 1, "app": "staff-manager", "name": "Staff Manager", "from": "2026-12-01", "to": "2027-06-30", "more": false,
+  "items": [{
+    "id": "employee:7", "name": "Aino Example", "email": "aino@example.com", "title": "Painter", "team": "Facilities", "start": "2027-01-11",
+    "supervisor": { "name": "Boris Example", "email": "boris@example.com" }, "url": "https://people.example.com/employees/7"
+  }]
+}
+```
+
+- **Supervisors get their own reports and administrators everyone.** The others get 403 `forbidden`: the app does not show them when anyone's
+  employment begins.
+- **Only what the start needs:** not the type of the employment, its end or hours, the employee number, the phone or a balance.
+- A new employment after an earlier one is not a new person. Someone who has left, or whose employment has already ended, is not told.
+- `email`, `title` and `team` are empty and `supervisor` is `null` when they are not known. `more` tells that there are more than 200 people.
+
 ## Days away of one person
 
 `GET /api/suite/absences?from=2027-02-01&to=2027-02-07` tells the approved absences of the person who asks, and with
@@ -147,7 +169,7 @@ instead gives at most 50 people that the other app already refers to. `limit` is
 
 ## Example data
 
-`POST /api/suite/demo?tz=Europe/Helsinki` adds the example company that the suite's apps share: sixteen invented people in
+`POST /api/suite/demo?tz=Europe/Helsinki` adds the example company that the suite's apps share: seventeen invented people in
 four teams, with employments, balances and absences, in the language of the request. It replaces an earlier set. `DELETE` removes it.
 Only marked rows are removed: a real person who was put into an example team stays, without the team. The invented people
 have no accounts, and their addresses end with `demo.invalid`.
