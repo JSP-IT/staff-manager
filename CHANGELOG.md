@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-01
+
 ### Added
 
 - Another app of Business Suite can show which days a person is away, such as Timesheet on the person's week. It gets only the
@@ -88,7 +90,8 @@ First release.
 - Isolated mode without any outbound connections.
 - Finnish and English, light and dark theme, a Docker image, Compose with PostgreSQL, and sample data.
 
-[Unreleased]: https://github.com/JSP-IT/staff-manager/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/JSP-IT/staff-manager/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/JSP-IT/staff-manager/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/JSP-IT/staff-manager/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/JSP-IT/staff-manager/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/JSP-IT/staff-manager/compare/v0.1.0...v0.1.1
