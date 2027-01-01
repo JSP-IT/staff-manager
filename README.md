@@ -183,6 +183,7 @@ others read from it.
 | Business Suite | Bell and messages, to this app | What the dashboard shows in every app | `SUITE_URL` |
 | Business Calendar | Agenda, from this app | Approved absences and ending employments that the person may see | This app's address in `SUITE_AGENDA_URLS` of Business Calendar |
 | [Project Management](https://github.com/JSP-IT/project-management) | People for a project, from this app | Name, team and work email of people in the directory. Nothing about employments or absences. | Single sign-on |
+| [Timesheet](https://github.com/JSP-IT/timesheet) | Absences on a person's week, from this app | The days of approved absences of people in the calendar here. Not the type, the note or the reason. | Single sign-on, this app's address in `SUITE_ABSENCES_URL` of Timesheet |
 | Meeting Minutes | Agenda, from this app | The same, as topics for a meeting | This app's address in `SUITE_AGENDA_URLS` of Meeting Minutes |
 
 **Example of the dashboard**: a supervisor opens the suite in the morning, sees that a request waits, and decides on it
@@ -198,8 +199,8 @@ the reason.
 - **Sign-in and roles**: every call has the person's own access token, so another app shows only what that person sees
   here too. See [Who sees what](#who-sees-what).
 - **Who owns the data**: Staff Manager owns the people and the absences. Changes are made only here.
-- **When this app is away**: Business Calendar and Meeting Minutes name it in a note and show the rest.
-- **Not connected**: Employee Onboarding, Timesheet and the other apps do not read or change the people here. A new
+- **When this app is away**: Business Calendar, Meeting Minutes and Timesheet name it in a note and show the rest.
+- **Not connected**: Employee Onboarding and the other apps do not read or change the people here. A new
   employee is added to each app that needs them.
 
 ### Business Suite

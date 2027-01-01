@@ -19,6 +19,7 @@ They exist only when [single sign-on](../README.md#single-sign-on) is on and ans
 | `GET /api/suite/agenda` | any | The person's days in a period |
 | `GET /api/suite/notifications` | any | What needs the person's attention |
 | `GET /api/suite/people` | any | People of the directory, for an app that refers to them |
+| `GET /api/suite/absences` | any | The days away of one person, for an app that shows the person's week |
 | `GET /api/suite/demo` | any | Whether there is example data |
 | `POST /api/suite/demo`, `DELETE /api/suite/demo` | admin | Adds or removes example data |
 | `GET /api/suite/export` | admin | Everything the organisation has in the app |
@@ -122,6 +123,27 @@ instead gives at most 50 people that the other app already refers to. `limit` is
 - **Nothing else** about a person is given, not even to administrators: no phone, supervisor, employment, balance or absence.
 - `email` is the work email of the directory. It and `team` are empty when they are not known.
 - A person who has left is not found by a search. By `ids` administrators get them with `"active": false`; for the others they do not exist.
+
+## Days away of one person
+
+`GET /api/suite/absences?from=2027-02-01&to=2027-02-07` tells the approved absences of the person who asks, and with
+`&email=aino@example.com` those of another person. Both days are included, and the period is at most 366 days.
+
+```json
+{
+  "contract": 1, "app": "staff-manager", "name": "Staff Manager", "from": "2027-02-01", "to": "2027-02-07",
+  "person": "employee:7",
+  "items": [{ "id": "absence:12", "from": "2027-02-03", "to": "2027-02-07", "url": "https://people.example.com/absences" }]
+}
+```
+
+- **Only the days:** never the type, the note or the reason, and nothing of requests that wait or were refused. An absence
+  that goes on outside the period is cut to it.
+- **The same people as in the calendar of the app:** oneself, the own team and reports, and everyone for an administrator.
+- `person` is `null` when there is no such person, or when the person who asks does not see the absences. The answer
+  does not tell which. An empty `items` with a `person` means that there are no approved absences.
+- The person is found by the address of the account, or by the work email when only one person has it. Someone who has
+  left is not found. The address is not written to the log.
 
 ## Example data
 

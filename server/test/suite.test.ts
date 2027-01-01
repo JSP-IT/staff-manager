@@ -13,6 +13,7 @@ const ROUTES: [method: string, path: string, needed: 'any' | 'admin'][] = [
   ['GET', '/agenda?from=2026-12-28&to=2026-12-28', 'any'],
   ['GET', '/notifications', 'any'],
   ['GET', '/people?q=a', 'any'],
+  ['GET', '/absences?from=2026-12-28&to=2027-01-03', 'any'],
   ['GET', '/demo', 'any'],
   ['POST', '/demo', 'admin'],
   ['DELETE', '/demo', 'admin'],
@@ -110,6 +111,90 @@ describe('people for other apps', () => {
     for (const query of ['limit=0', 'limit=51', 'limit=x', `q=${'a'.repeat(101)}`, 'ids=', 'ids=a%20b', `ids=${many}`]) {
       expect((await employee('GET', `/people?${query}`)).status, query).toBe(400);
     }
+  });
+});
+
+describe('the days away of one person for another app', () => {
+  let w: World;
+  let boss: Person, worker: Person, mate: Person, other: Person;
+  const as = {} as Record<'boss' | 'worker' | 'mate' | 'other' | 'admin' | 'stranger', Suite>;
+  const WEEK = 'from=2026-12-28&to=2027-01-03';
+  const ask = (who: Suite, email?: string, period = WEEK) => who('GET', `/absences?${period}${email === undefined ? '' : `&email=${encodeURIComponent(email)}`}`);
+  beforeAll(async () => {
+    w = await ssoWorld(provider.get());
+    boss = await w.person('Boss', 'supervisor');
+    worker = await w.person('Worker', 'employee', { supervisorId: boss.id });
+    mate = await w.person('Mate', 'employee');
+    other = await w.person('Other', 'employee');
+    const team = await w.db.query<{ id: number }>("INSERT INTO teams (name, created_at) VALUES ('Facilities', now()) RETURNING id");
+    await w.db.query('UPDATE employees SET team_id = $1 WHERE id = ANY($2)', [team.rows[0]!.id, [worker.id, mate.id]]);
+    for (const name of ['worker', 'mate', 'other'] as const) as[name] = await suite(w, provider.get(), claims(name, 'employee'));
+    as.boss = await suite(w, provider.get(), claims('boss', 'supervisor'), 'fi');
+    as.admin = await suite(w, provider.get(), claims('keeper', 'admin'));
+    as.stranger = await suite(w, provider.get(), claims('stranger', 'employee'));
+    const add = (startDate: string, endDate: string, status: string) =>
+      w.db.query(
+        "INSERT INTO absences (employee_id, type_id, start_date, end_date, note, reason, status, created_at, decided_at) VALUES ($1, 1, $2, $3, 'Secret trip', 'Secret reason', $4, now(), CASE WHEN $4 <> 'pending' THEN now() END)",
+        [worker.id, startDate, endDate, status],
+      );
+    await add('2026-12-24', '2026-12-29', 'approved');
+    await add('2026-12-31', '2026-12-31', 'pending');
+    await add('2027-01-01', '2027-01-01', 'cancelled');
+    await add('2027-01-02', '2027-01-02', 'rejected');
+    await add('2027-01-03', '2027-01-20', 'approved');
+    await add('2027-02-01', '2027-02-01', 'approved');
+  });
+
+  it('are the approved ones, cut to the period, without the type, the note or the reason', async () => {
+    const res = await ask(as.worker);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      contract: 1,
+      app: 'staff-manager',
+      name: 'Staff Manager',
+      from: '2026-12-28',
+      to: '2027-01-03',
+      person: `employee:${worker.id}`,
+      items: [
+        { id: 'absence:1', from: '2026-12-28', to: '2026-12-29', url: `${PUBLIC_URL}/absences` },
+        { id: 'absence:5', from: '2027-01-03', to: '2027-01-03', url: `${PUBLIC_URL}/absences` },
+      ],
+    });
+  });
+
+  it('are given to those who see them in the calendar, and the others are not told whether the person exists', async () => {
+    const urls = async (who: Suite) => ((await ask(who, 'Worker@Example.com')).body.items as { url: string }[]).map((i) => i.url.slice(PUBLIC_URL.length));
+    expect(await urls(as.boss)).toEqual(Array(2).fill(`/employees/${worker.id}`));
+    expect(await urls(as.admin)).toEqual(Array(2).fill(`/employees/${worker.id}`));
+    expect(await urls(as.mate)).toEqual(Array(2).fill('/absences'));
+    const hidden = await ask(as.other, worker.email);
+    expect(hidden).toMatchObject({ status: 200, body: { person: null, items: [] } });
+    expect(await ask(as.other, 'nobody@example.com')).toMatchObject({ status: 200, body: hidden.body });
+    // No absences is another answer than no person.
+    expect((await ask(as.boss, boss.email)).body).toMatchObject({ person: `employee:${boss.id}`, items: [] });
+    // An account without a person in the directory.
+    expect((await ask(as.stranger)).body).toMatchObject({ person: null, items: [] });
+  });
+
+  it('are found by the work email when the person has no account, and by nothing uncertain', async () => {
+    const { rows } = await w.db.query<{ id: number }>(
+      "INSERT INTO employees (name, work_email, created_at, updated_at) VALUES ('Twin 1', 'Twin@example.com', now(), now()), ('Twin 2', 'twin2@example.com', now(), now()) RETURNING id",
+    );
+    expect((await ask(as.admin, 'twin@example.com')).body.person).toBe(`employee:${rows[0]!.id}`);
+    await w.db.query("UPDATE employees SET work_email = 'twin@example.com' WHERE id = $1", [rows[1]!.id]);
+    expect((await ask(as.admin, 'twin@example.com')).body.person).toBeNull();
+    // The address of an account wins over one that was typed for someone else.
+    await w.db.query('UPDATE employees SET work_email = $2 WHERE id = $1', [rows[1]!.id, mate.email]);
+    expect((await ask(as.admin, mate.email)).body.person).toBe(`employee:${mate.id}`);
+    await w.db.query('UPDATE employees SET archived_at = now() WHERE id = $1', [other.id]);
+    expect((await ask(as.admin, other.email)).body.person).toBeNull();
+  });
+
+  it('are refused for a wrong period or address', async () => {
+    for (const query of ['', 'from=2026-12-28', 'from=2026-12-28&to=2026-12-27', 'from=2026-01-01&to=2027-01-02', 'from=2026-02-30&to=2026-03-01', `${WEEK}&email=`, `${WEEK}&email=${'a'.repeat(255)}`]) {
+      expect(await as.worker('GET', `/absences?${query}`), query).toMatchObject({ status: 400, body: { error: 'validation' } });
+    }
+    expect((await ask(as.worker, undefined, 'from=2026-01-01&to=2027-01-01')).status).toBe(200);
   });
 });
 
