@@ -125,6 +125,7 @@ database and its own accounts, and a browser for everyone. That is the default.
 | Isolated | Supported | `ISOLATED_MODE=true` stops every outbound connection. See [Isolated mode](#isolated-mode). |
 | Headless | Not supported | Everything is done in the browser, and a command-line tool would save no step. |
 | Suite-integrated | Supported | Single sign-on, the dashboard's figures and notifications, and absences in the calendar. Business Suite 0.16.0 or later. |
+| Several organizations | Supported | One server for organizations that do not share anything, each with its own address, database and sign-in. Off by default. See [Several organizations on one server](#several-organizations-on-one-server). |
 
 | | |
 | --- | --- |
@@ -149,6 +150,59 @@ makes one. As there is data already, it asks for a code, which the server writes
 ```bash
 docker compose logs app | grep code
 ```
+
+### Several organizations on one server
+
+An accounting office or a group of companies can serve several organizations from one server process. They share the
+program and the port, and nothing else: each has its own address, database, accounts, sign-in, settings and background
+work. Without the setting `ORGANIZATIONS_PATH` nothing of this is in use, and an installation is for one organization as
+always.
+
+`ORGANIZATIONS_PATH` is a folder with a file for each organization. The name of the file, without `.json`, is the name of
+the organization: letters `a`–`z`, numbers and hyphens. The file has the same settings as an installation for one
+organization, for example `/organizations/acme.json`:
+
+```json
+{
+  "PUBLIC_URL": "https://people.acme.example",
+  "DATABASE_URL": "postgres://acme:secret@db/staffmanager_acme",
+  "OIDC_ISSUER": "https://auth.acme.example/realms/acme",
+  "OIDC_CLIENT_SECRET_FILE": "/run/secrets/acme-oidc"
+}
+```
+
+```bash
+docker build -t staff-manager:local .
+docker run -d --name staff-manager -p 127.0.0.1:3000:3000 -v ./organizations:/organizations:ro \
+  -e ORGANIZATIONS_PATH=/organizations -e TRUST_PROXY=true staff-manager:local
+```
+
+| Setting | Where | Meaning |
+| --- | --- | --- |
+| `ORGANIZATIONS_PATH` | Environment | The folder with the files. |
+| `PUBLIC_URL` | File, required | The address of the organization. Its host chooses the organization, so every organization needs a host of its own. |
+| `HOSTS` | File | More hosts that lead to the organization, separated by commas, such as a name that other apps use inside the network. |
+| `DATABASE_URL` or `DATABASE_URL_FILE` | File, required | A database of its own. |
+| The settings of single sign-on, the suite and the other apps, `AUTH_LOCAL_LOGIN`, `SAMPLE_DATA` | File only | The server does not start when one of them is in its environment, because it would concern everybody. |
+| `COOKIE_SECURE`, `SESSION_IDLE_MINUTES`, `SESSION_MAX_HOURS`, `TIME_ZONE` | Either | In the environment they concern every organization that does not have its own. |
+| `ISOLATED_MODE` | Either | In the environment it concerns every organization, and then no file can have it. |
+
+- The folder is read every five seconds. A new file starts an organization, a changed one starts it again, and a removed
+  one stops it. The others go on. The data of a removed organization stays until you delete its database.
+- **The reverse proxy must pass on the host** that the person's browser asked for, and let in only the hosts that are in
+  use. `X-Forwarded-Host` does not choose the organization.
+- A file with an unknown setting, or with an address or a database that another organization already has, is not used: the
+  log tells why, and the address answers 404. If such a mistake is made in the file of an organization that runs, it stops
+  until the file is corrected.
+- An organization that cannot start, for example because its database is away, answers 503 and is tried again every 30
+  seconds.
+- An organization that is being stopped or started again answers 503 too. When its file has been taken away, 404 tells
+  that it has stopped and nothing uses its database any more.
+- `/api/health` at any other address tells about the process, and at the organization's address about that organization.
+- Every organization makes its first administrator at its own address, so do that right away, or set `AUTH_LOCAL_LOGIN` to `false`.
+- The organizations share the memory and the processor, are updated together, and all stop if the process stops. The
+  files can have secrets: let only the server read them. When an organization must not depend on the others in this way,
+  give it an installation of its own.
 
 ### When something is not available
 
@@ -375,6 +429,10 @@ docker compose stop app
 docker compose exec -T db pg_restore -U staffmanager -d staffmanager --clean --if-exists < staffmanager.dump
 docker compose start app
 ```
+
+With [several organizations](#several-organizations-on-one-server), each has a database of its own. To restore only one, take its
+file out of the folder of the organizations, wait until its address answers 404, restore its database and return the file.
+The folder of the files needs a backup too.
 
 ## Development
 

@@ -112,7 +112,7 @@ function address(env: NodeJS.ProcessEnv, name: string): string | null {
 }
 
 /** Settings that would open a connection to another server. */
-const OUTBOUND = [
+export const OUTBOUND = [
   'OIDC_ISSUER',
   'OIDC_CLIENT_ID',
   'OIDC_CLIENT_SECRET',

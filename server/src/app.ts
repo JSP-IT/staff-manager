@@ -42,6 +42,8 @@ export interface AppDeps {
   now?: () => Date;
   /** Where log lines go. No logging without it. */
   logTo?: { write(line: string): void };
+  /** The name of the organization on every log line, when one process serves several of them. */
+  organization?: string | undefined;
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -89,6 +91,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       ? {
           level: config.logLevel,
           stream: deps.logTo,
+          ...(deps.organization ? { base: { organization: deps.organization } } : {}),
           // The query string can have the name of the person who was searched for.
           serializers: { req: (req: FastifyRequest) => ({ method: req.method, path: req.url.split('?')[0] }), err: loggableError as never },
         }

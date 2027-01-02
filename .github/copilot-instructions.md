@@ -21,6 +21,10 @@ How to start the database for the tests: [CONTRIBUTING.md](../CONTRIBUTING.md).
 - **Works alone**: every feature works with the app's own accounts, without the suite or any other service.
 - **Operating modes**: standalone, server, isolated and suite-integrated. Do not add an offline or browser-only mode, a
   PWA, a command-line tool or a synchronization without a decision by the maintainers.
+- **Several organizations.** With `ORGANIZATIONS_PATH` one process has an application of its own for every organization
+  (`server/src/organizations.ts`). So nothing of an organization may be kept in a variable of a module or read from
+  `process.env` outside `index.ts`: it goes through `Config`, and `startApp` in `server/src/start.ts` closes everything it
+  opens. A new setting goes into `hosting` in `start.ts`.
 - **One gate for outbound connections**: `outboundFetch` in `server/src/outbound.ts`. ESLint refuses `fetch` and the HTTP
   modules elsewhere on the server. With `ISOLATED_MODE=true` the gate refuses everything and the app still works:
   `server/test/isolated.test.ts` checks this.
